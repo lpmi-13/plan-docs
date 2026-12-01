@@ -1,0 +1,603 @@
+# Kibana Quest and the ELK-Guide path to it (discussion draft)
+
+## The experience to build
+
+A learner meets Kibana in [ELK-Guide](../ELK-guide/README.md). The guide shows each technique (demonstration), then walks the learner through it with a coach (guided). When they are ready, a link takes them to **Kibana Quest**, a separate iximiuz Labs playground. There a small shop is already in trouble.
+
+- **The page.** They get a page that says roughly what customers are seeing, and a 30-minute clock starts.
+- **The evidence.** Everything they need to decide on the fix is in Kibana.
+- **The fix.** It happens outside Kibana: a git revert, a configuration change, a database command or a Kubernetes operation, following a short runbook.
+- **The verdict.** An evaluator the learner can't reach decides whether the shop has recovered. Nothing judges how they got there.
+
+This plan covers both projects, because they are built at the same time. ELK-Guide loses its solo mode and shows the hidden packs that teach the Kibana surfaces the quest relies on. Kibana Quest is a new project. The two are joined by a **shared contract**: field names, Kibana version, alert and dashboard conventions, copy rules and links. Each project has its own **ledger**, so separate agents can work on them in parallel.
+
+This is a discussion draft, not an implementation specification. Items under **Decisions so far** are settled. Anything marked **Proposed** is the current direction and remains open.
+
+## Decisions so far
+
+Agreed on 2026-12-01.
+
+**Both projects**
+
+- **One plan, two ledgers.** The plan spans both projects, with one ledger each, so separate agents can work in parallel.
+- **No metrics for now.** Infrastructure incidents are too easy to shortcut from a terminal, because `kubectl describe` shows an OOM kill and the image behind it. Learners are also more likely to read metrics in Grafana or Prometheus than in Kibana.
+
+**Kibana Quest**
+
+- **A standalone project.** It lives in its own directory (proposed name `kibana-quest/`) and is published as its own iximiuz Labs playground. It is not part of Break Team. Code from Break Team and ELK-Guide is copied in where useful. Nothing depends on either project at build or run time.
+- **It replaces ELK-Guide's solo mode.** Nothing passes between the two playgrounds except a link.
+- **One player.** No team room, spectators or roles.
+- **30 minutes to remediate.** The only outcome that matters is whether the system recovered in time. The path is never judged: not the time range, the queries or the order of steps.
+- **No hints.** The page says there is a problem and roughly what it is. Nothing else is offered during the incident.
+- **Kibana is the fast path, not the only path.** The information needed to fix the incident quickly is only practical to get from Kibana. Getting it with kubectl, psql or log files may still be possible, but it is manual and slow, and that tradeoff is acceptable. Nothing is locked down just to force Kibana.
+- **General platform knowledge only.** Fixes use git, kubectl, psql and configuration files. No incident needs knowledge of a programming language. Multi-step work outside ELK-Guide's scope (git operations, k3s operations, database operations) is welcome, as long as the decisive information comes from Kibana.
+- **Runbooks are short markdown files,** opened from the lab's IDE tab.
+- **No credentials in the catalog.** No incident asks the learner to rotate or change a secret, and no secret is stored in git. This avoids teaching secrets in version control and avoids tools such as sops.
+
+**ELK-Guide**
+
+- **Solo mode is removed.** The guide links to the quest instead.
+- **The rule for including a scenario.** A scenario is included when its demonstration and guided modes show specific Kibana UI functionality that no other included scenario shows. Whether two scenarios could be solved by the same method doesn't matter. What matters is whether walking through one shows the learner a part of Kibana the others don't.
+- **The seven current scenarios stay as they are.** Removing solo mode is the only change to them. Their scenario files, playbooks, rubrics and briefings stay as they are, and the inclusion rule isn't reapplied to them. The quest link (G-5) is added to the shared launcher and debrief, not to any scenario's files.
+- **Six scenarios are added.** Six hidden packs that teach the surfaces the quest relies on are exposed, chosen by the rule above: `active-alert-triage`, `dashboard-drilldown-to-evidence`, `dashboard-panel-inspection`, `esql-top-failing-routes`, `slow-dependency-trace` and `trace-log-correlation`. A learner arriving from the guide has then used those parts of Kibana.
+- **The bulk of the work.** In ELK-Guide, the main work is adding these six. Each is mirrored by quest incidents that need its UI (see "How the quest mirrors the six").
+- **Every other hidden pack stays exactly as it is.** That covers its scenario files, playbooks, rubrics, challenge mode, tests and the code they rely on. Only the packs exposed for the quest change.
+
+## How to work on this plan
+
+- **Two agents.** One works on ELK-Guide in `/home/adam/projects/ELK-guide`. The other works on Kibana Quest in `/home/adam/projects/kibana-quest` (proposed).
+- **Stay in your own project.** Each agent changes only its own project and its own ledger. The quest agent copies from Break Team and ELK-Guide but never edits them.
+- **The shared contract.** Read it before starting. Neither agent changes a contract item on its own. Propose a change in the contract change log, and it takes effect when the user approves it.
+- **Done means tested.** A row reaches **Done** only when it is implemented and exercised by tests or a real playground. Record the evidence (commit, test or playground run) in the row.
+- **One shared file.** Both agents edit this file. Change only your own ledger rows, keep edits small, and re-read the file just before writing.
+- **Only releases wait.** Development never waits on the other project. Releases do, through the gates in the contract.
+
+Ledger statuses:
+
+| Status | Meaning |
+| --- | --- |
+| Planned | Not started |
+| In progress | Being worked on |
+| Partial | Some acceptance checks are still missing, listed in the row |
+| Done | Implemented and exercised by tests or a real playground |
+| Blocked | Waiting on something named in the row |
+| Deferred | Not in the current scope |
+
+## Shared contract
+
+### Kibana version
+
+Both projects run Kibana and Elasticsearch 9.5.2. An upgrade happens in both projects together.
+
+### Field names
+
+The quest's data uses the field names the guide's packs already teach. A quest incident's decisive value must be findable through these fields or through message text.
+
+| Field | Meaning | Visible or exposed guide packs that use it |
+| --- | --- | --- |
+| `service.name` | The service | `http-error-regression`, `deployment-version-regression`, `rare-error-signature`, `log-pattern-noise-reduction`, `dashboard-drilldown-to-evidence` |
+| `service.version` | The release a service runs | `deployment-version-regression`, `schema-drift-data-quality` |
+| `service.node.name`, `host.name` | The instance and the host | `deployment-version-regression`, `schema-drift-data-quality` |
+| `url.path` | The request path | `discover-time-window`, `http-error-regression`, `deployment-version-regression`, `dashboard-drilldown-to-evidence`, `esql-top-failing-routes` |
+| `http.request.method` | The request method | `http-error-regression` |
+| `http.response.status_code` | The response status | `discover-time-window`, `http-error-regression`, `auth-rejection-surge`, `deployment-version-regression` |
+| `event.outcome` | `success` or `failure` | `http-error-regression`, `auth-rejection-surge`, `deployment-version-regression`, `rare-error-signature`, `log-pattern-noise-reduction`, `esql-top-failing-routes` |
+| `error.type` | The kind of error | `http-error-regression`, `rare-error-signature`, `dashboard-drilldown-to-evidence` |
+| `client.application.name` | The calling client | `auth-rejection-surge` |
+| `trace.id` | Joins one request across services | `rare-error-signature`, and the APM packs |
+| `event.duration` | Duration in nanoseconds | None yet. The APM packs show durations in their own UI, and a reworked `esql-before-after-deploy` would use the field |
+| `log.level` | Log level | `log-pattern-noise-reduction` |
+| `message` | The log line | All packs |
+
+The quest may add fields of its own, such as Postgres process ids and application names. An incident that depends on one must also be findable from message text, because the guide doesn't teach those fields.
+
+### Alerts
+
+Alerts are Elasticsearch query rules (`.es-query`, consumer `stackAlerts`), the kind the guide's controller creates for `active-alert-triage`. Rule names describe the customer symptom, never the cause.
+
+### Dashboards
+
+Panels are Lens only, because legacy aggregation charts throw errors in 9.5.2. Both projects generate saved objects from code: the guide's `scripts/generate-saved-objects.py`, which the quest copies. The quest's overview dashboard follows the layout of the guide's `incident-overview` dashboard.
+
+### Copy
+
+Both projects follow ELK-Guide's plain-language rules:
+
+- The avoid list in `learning/plain-language.json` and its lint.
+- Kibana's own vocabulary is kept, and each term is introduced in plain words where it first appears.
+- Incident times are given as a clock time plus "N minutes ago".
+- No semicolons.
+
+### Links
+
+- **The quest's playground page:** recorded here by Q-13 when the quest is first published. Until then it is unknown.
+- **The guide's playground page:** manifest name `elk-guide-83d77dbc`.
+- **Scenario titles:** the quest's reveal names guide scenarios by their launcher titles, as listed in the teaching map. If the guide agent changes one of these titles, it records the change in the contract change log.
+
+### Teaching map
+
+| Quest incident | Guide scenarios, by launcher title |
+| --- | --- |
+| Every incident (the way in) | "Triage an alert you don't know", "Drill down from a dashboard spike" |
+| A bad release with a decoy | "Failures after a change", "Server errors after a release", "Rank failing routes with ES\|QL" |
+| One client overloading orders | "An increase in rejected sign-ins", "Server errors after a release", "Rank failing routes with ES\|QL", "Inspect two panels that disagree" |
+| A forgotten session holding a lock | "A rare error in a busy service", "Find the log pattern that matters", "Find the incident window" |
+| Slice 2: slow query after an index went missing | "Find the log pattern that matters", "Find a slow dependency in a trace" |
+| Slice 2: retries multiplying calls | "Find a slow dependency in a trace" |
+| Slice 2: an error that starts deep in the call chain | "Find a slow dependency in a trace", "Correlate a trace with its logs" |
+| Later: a scheduled job running too often | "Find the incident window", "Drill down from a dashboard spike" |
+| Later: one route sent to the wrong upstream | "Rank failing routes with ES\|QL" |
+
+### Release gates
+
+- **Quest incidents.** An incident is included in a published quest version only when every guide scenario in its teaching map row, plus the "way in" row, is visible in a published guide version.
+- **The guide's quest link.** It goes live only when a quest version with at least one incident is published.
+
+### Contract change log
+
+| Date | Change | Proposed by | Approved |
+| --- | --- | --- | --- |
+| 2026-12-01 | Initial contract | Plan | Yes |
+| 2026-12-01 | Teaching map narrowed to the packs chosen by the inclusion rule (see Part 2) | Plan | Yes |
+
+## Part 1: Kibana Quest
+
+### Where the pieces come from
+
+| Source | What it is | What the quest copies from it |
+| --- | --- | --- |
+| [ELK-Guide](../ELK-guide/README.md) | Kibana 9.5.2 lessons with a coach | What each Kibana surface needs from the data (verified live), the Lens saved-object generator, alert rule provisioning, decoy designs, parameter pools, and the plain-language rules with their lint |
+| [Break Team](../breakteam/README.md) and [its plan](BREAK_TEAM_PLAN.md) | A team incident lab on k3s across five VMs, monitored with Grafana | The shop services, synthetic customers, k3s on VMs, the evaluator that treats missing evidence as failure, the publish script with pinned digests, the real-VM test harness, and the platform findings in its [spike results](../breakteam/docs/spike-results.md) |
+
+How the quest differs from Break Team:
+
+- Elasticsearch and Kibana take the place of Prometheus and Grafana. Grafana would give the learner a second place to diagnose.
+- One player, so there is no room, team inbox, presence, spectator feed or shared login.
+- The incident is already running when the learner arrives. There is no **Start shift** wait.
+- A catalog of randomized incidents from the start, not one fault.
+- A fixed time limit.
+
+### Design rules
+
+#### 1. Kibana tells you which, a runbook tells you how
+
+Each incident has one decisive value: which service, which commit, which client, which database session, which setting. That value comes from Kibana. The runbooks describe each kind of repair with placeholders. All runbooks are present in every run, so they don't reveal which incident is running. Someone who knows git, kubectl and psql at a general level can apply any of them.
+
+#### 2. Fast in Kibana, slow everywhere else
+
+Nothing is locked down. Instead the evidence has a shape that takes a minute in Kibana and much longer in a terminal:
+
+- **Spread out.** The pattern covers many pods, both nodes and several services, so no single `kubectl logs` shows it.
+- **Compared with a baseline.** A seeded history of normal operation exists only in Elasticsearch. Only Kibana can tell a new error from one that happens every day.
+- **Joined across systems.** An edge request, a pod's log line and a database log line share a trace id or a session id.
+- **Numerical.** Rates, percentiles and before/after comparisons need aggregation.
+- **Close in time to a cause.** The commit, job run or database session that started the incident appears just before the first failure (surrounding documents).
+
+**Proposed:** the load balancer and the database behave like a cloud load balancer and a managed database. The learner configures the load balancer through the repo and reaches the database with psql. The logs of both arrive in Kibana but not in a shell. Many teams work this way, and it removes `awk` over a local access log as the obvious shortcut.
+
+#### 3. Judge the final state, including side effects
+
+The evaluator never sees what the learner did. It answers Break Team's three questions: did the customer journeys recover, did the recovery hold, and is the system in an acceptable state? Acceptable state includes checks for side effects. These stop a learner from simply trying every possible fix:
+
+- Healthy services stay on their current versions.
+- The other routine commits still take effect.
+- Only the abusive client is blocked, not a large legitimate one.
+- Only the blocking database session ends. The backup session survives.
+- Synthetic customers still run, and nothing returns canned success.
+
+Each incident lists its own checks. Each also has at least one plausible wrong fix that the evaluator must reject, tested on real VMs, as Break Team requires.
+
+#### 4. The page names the symptom, never the cause
+
+For example: "Checkout requests are failing more than usual since 14:02 (6 minutes ago): 2.7% against a 1% target." It names the customer journey and the time, and no service, host or field beyond what a customer-facing alert would know.
+
+#### 5. Randomize the decision, not whether it can be solved
+
+Each incident draws its decisive value and its decoys from pools. A fresh playground starts with no record of earlier runs, so the pools need to be large enough that repeats are rare. The page only goes out after real customer impact is confirmed. If injection fails, the incident page says so and offers a fresh start. A learner is never given an unverified incident.
+
+### The system
+
+**Proposed** layout. FlexBox allows at most five VMs.
+
+| VM | Runs | Learner access |
+| --- | --- | --- |
+| `desk-01` | The learner's workstation: kubeconfig, a clone of the platform repo, psql, the runbooks, and code-server for the IDE tab | Terminal and IDE tabs |
+| `app-01` | k3s server and worker | SSH from `desk-01` |
+| `app-02` | k3s worker | SSH from `desk-01` |
+| `data-01` | PostgreSQL 18, run like a managed database | `noSSH`. psql from `desk-01` with an operations role that can end other sessions (`pg_signal_backend`) and create indexes on the shop's tables |
+| `ops-01` | Elasticsearch, Kibana, the edge load balancer, synthetic customers, the git server, the reconciler, the controller, the evaluator and the incident page | `noSSH`. Kibana and incident page tabs |
+
+`ops-01` is heavy. A first sizing for the paid limits of 10 vCPU and 16 GiB per playground (at most 4 vCPU and 10 GiB per VM):
+
+| VM | vCPU | Memory |
+| --- | --- | --- |
+| `ops-01` | 4 | 7 GiB |
+| `app-01` | 2 | 3 GiB |
+| `app-02` | 2 | 2.5 GiB |
+| `desk-01` | 1 | 1.5 GiB |
+| `data-01` | 1 | 1.5 GiB |
+| **Total** | 10 | 15.5 GiB |
+
+All of this is to be measured.
+
+| Tab | Kind | Opens |
+| --- | --- | --- |
+| Incident | `http-port` | The incident page on `ops-01`: the page, the clock, the status, give up, and the reveal at the end |
+| Kibana | `http-port` | Kibana on `ops-01` |
+| Terminal | `terminal` | `desk-01` |
+| IDE | `ide` | `desk-01`, opened on the home folder that holds `runbooks/` and `platform/` |
+
+#### The shop
+
+Copied from Break Team: `storefront` (TypeScript), `catalog` (Python), `orders` (Go) and the `fulfilment` worker (Python), with real traffic from synthetic customers. Slice 2 adds an outside dependency, such as a payment provider stub on `ops-01` with two regional endpoints.
+
+The images are baked into the VMs as in Break Team. Some versions carry deliberate defects that the controller can roll out. The learner never needs to read source code.
+
+#### The platform repo
+
+A git server on `ops-01` holds the shop's desired state, and `desk-01` has a clone:
+
+```text
+platform/
+  apps/<service>/deployment.yaml   image tag, settings, replicas, resources
+  apps/<service>/cronjobs.yaml     scheduled jobs
+  edge/routes.conf                 upstream for each route
+  edge/blocked-clients.txt         one client name per line
+```
+
+**Proposed:** a reconciler on `ops-01` applies the repo:
+
+- **What and when.** It applies `apps/` to the cluster and `edge/` to the load balancer within about 10 seconds of a push, and every 30 seconds after that.
+- **Logging.** It logs each apply with the commit id, and that log line reaches Kibana as evidence.
+- **Manual changes don't last.** Changes made with kubectl to objects the repo manages are put back, and the runbooks' README says so.
+- **Runtime operations stay direct.** Draining a node, ending a database session and creating an index happen directly, not through the repo.
+
+Secrets are created once at boot through the Kubernetes API, outside the reconciler's scope. Nothing in the repo is secret.
+
+**Proposed:** bot "teammates" commit routine changes throughout the session: a replica count, a new route, a log level, a resource adjustment, a version bump for a healthy service. So `git log` always shows a dozen plausible suspects.
+
+#### Telemetry
+
+- **Logs (slice 1).** A log shipper runs as a DaemonSet in k3s and on each VM, covering container logs, journald, the load balancer and Postgres. Elasticsearch ingest pipelines parse the logs, and fields follow the contract.
+  - There is no Logstash, which would be a second JVM.
+  - Filebeat gives ECS fields and Kubernetes metadata without extra work, and Fluent Bit is lighter. Measure both.
+- **Traces (slice 2).** OpenTelemetry SDKs in the shop's services, sent through the Elastic OpenTelemetry (EDOT) Collector or APM Server, so the APM UI shows services, waterfalls and errors. Whether OpenTelemetry-native data fills every APM view in 9.5.2 is untested.
+- **No metrics** (decision above).
+- **The lab's own machinery never ships to Elasticsearch.** The controller, the evaluator and the answer key log locally on `ops-01` only.
+- **Kibana opens without a login,** as in ELK-Guide, where security is off on a single node. The learner can use anything in Kibana, including Dev Tools. That is fine: it is still the data platform.
+
+#### Kibana content
+
+**Proposed:**
+
+- **Data views** for logs, and later for traces.
+- **A "Shop overview" dashboard** built with Lens, showing requests, errors and latency by service and path. It shows the symptom, never the cause directly. Its headline error panel counts 4xx and 5xx responses together. That is a realistic trap taken from "Inspect two panels that disagree": trusting the panel without checking how it counts can mislead.
+- **Alert rules:** the customer-facing SLO rule that becomes the page, plus routine rules that fire and recover now and then.
+- **No saved searches** that point at an answer.
+
+#### What the lab records
+
+**Proposed:** the evaluator's verdicts and timings only. The quest has no coach and no observer, and it records nothing about what the learner does in Kibana or the terminal.
+
+### The incident loop
+
+1. **Boot.** The VMs start, k3s and the shop come up, and Elasticsearch and Kibana start. A seeder writes about two hours of healthy history shaped like the live data, including the everyday background errors.
+2. **Live baseline.** Real traffic runs for a few minutes, so live data continues the history without a gap.
+3. **Choose and inject.** The controller picks an incident and its values, records the seed privately, and applies the fault through one of the delivery paths below.
+4. **Confirm.** The evaluator confirms real customer impact. Anything unclear counts as not confirmed. If confirmation fails, the incident page says so and offers a fresh start.
+5. **Page.** The incident page shows the page and the clock starts. The matching Kibana alert is firing. Before this the incident page shows "Preparing your shift" and warms Kibana's bundle cache, as ELK-Guide's launcher does.
+6. **Work.** The learner investigates and repairs.
+7. **Clock.** The clock stops when the evaluator first sees recovery. If recovery holds through the stability window, the incident is resolved at that moment. If it fails during the window, the clock resumes. This way the stability window doesn't use up the learner's 30 minutes.
+8. **End.** The incident is resolved in time, resolved late or given up. **Proposed:** a short reveal follows. It shows what happened, the decisive value, a link that opens Discover on a view that shows it, the intended fix, and the guide scenarios from the teaching map. The reveal never comments on what the learner did.
+
+### Fault delivery
+
+All injection runs from `ops-01`, which the learner can't reach. No injector lives on a VM the learner controls.
+
+| Path | How | Used by |
+| --- | --- | --- |
+| Bot commit | A "teammate" commits to the platform repo, and the reconciler applies it like any other change | Bad release, bad setting, route change, job schedule |
+| Traffic | The synthetic customers on `ops-01` change what they send | Abusive client |
+| Database | A normal Postgres connection from `ops-01` | A session holding a lock, a dropped index |
+
+The bot-commit path is also the route Break Team still lacks for app and edge faults that can't be injected over SSH. It is realistic too, because most real incidents follow a change.
+
+### What counts as fixed
+
+Copy Break Team's evaluator:
+
+- It runs from `ops-01` through the edge.
+- It traces a unique order end to end and confirms it with a read-only database role.
+- It requires the SLOs to stay within target for the stability window.
+- An empty or garbled check counts as unknown, never as passed.
+
+Each incident adds its own checks for side effects. **Proposed:** a stability window of 2 to 3 minutes, shorter than Break Team's to suit a 30-minute exercise. Measure it.
+
+### Runbooks
+
+Short markdown files in `~/runbooks/` on `desk-01`, opened in the IDE tab. Every run ships all of them.
+
+| File | Covers |
+| --- | --- |
+| `README.md` | The system: services, what calls what, where things run, how changes reach the system (the repo and the reconciler), and where the logs go |
+| `roll-back-a-release.md` | Find the commit that changed a service's image tag, `git revert` it, push, and watch the rollout |
+| `change-a-setting.md` | Edit a service setting or the edge configuration in the repo, commit and push |
+| `block-a-client.md` | Add a client name to `edge/blocked-clients.txt`, commit and push |
+| `end-a-database-session.md` | `SELECT pg_terminate_backend(<pid>);` and how to confirm it ended |
+| `add-an-index.md` (slice 2) | `CREATE INDEX CONCURRENTLY` |
+| `suspend-a-scheduled-job.md` (later) | Suspend a CronJob through the repo |
+
+Rules for the runbooks:
+
+- Each fits on one screen.
+- Placeholders such as `<service>` or `<pid>`, never a value.
+- They say how to apply a repair, never how to find what needs repairing. Finding it is Kibana's job.
+- Copy follows the contract's copy rules.
+
+### Incident catalog
+
+#### Incident checklist
+
+Every incident must meet all of these before it counts as Done:
+
+1. **Randomized.** Values are drawn from pools, and the seed is recorded privately.
+2. **Verified impact.** Real customer impact is confirmed before the page goes out.
+3. **The page.** Its text follows design rule 4 and the contract's copy rules.
+4. **Findable in Kibana.** The decisive value can be found through contract fields or message text.
+5. **The intended fix works.** It resolves the incident within 30 minutes in an end-to-end scenario on real VMs.
+6. **A wrong fix fails.** At least one plausible wrong fix is rejected or doesn't help, tested on real VMs.
+7. **Side effects.** The incident's side-effect checks are written and tested.
+8. **The reveal.** It covers the cause, the decisive value, a Discover link, the fix, and the guide scenarios from the teaching map.
+
+#### First slice: three incidents that need only logs
+
+**Proposed.** Each uses a different decisive field, a different delivery path and a different kind of repair.
+
+**1. A bad release, with a second release as a decoy**
+
+- **Page:** "Checkout requests are failing more than usual since HH:MM."
+- **Fault:** a bot commit moves one service to a build with a defect on one path. A minute or two away, another bot commit moves a different service to a healthy new version.
+- **What Kibana shows:** failures by `service.version` and `url.path`. The first failure lines up with the bad version's rollout. ES|QL before and after shows that only one of the two releases changed the failure rate.
+- **Fix:** `roll-back-a-release.md`.
+- **Randomized:** the service, the defective path, the kind of defect (errors or timeouts), the decoy service and the timing.
+- **Rejected:** reverting both releases, because the decoy must stay on its new version. A `kubectl set image` without the repo doesn't last, because the reconciler restores the repo's version.
+
+**2. One client overloading orders**
+
+- **Page:** "Checkout is slow and some requests fail since HH:MM."
+- **Fault:** one client among about 30 starts calling an expensive endpoint, such as an order export, at a high rate. The orders database pool saturates and everyone's checkout slows down.
+- **What Kibana shows:** edge logs carry `client.application.name`. ES|QL or top values compared with the baseline single out the client whose cost rose. The busiest client by volume is a large legitimate partner whose traffic hasn't changed (the "busiest value" decoy from "Server errors after a release"). The overview dashboard's headline error panel is dominated by that partner's routine 4xx responses.
+- **Fix:** `block-a-client.md`.
+- **Randomized:** the client, the endpoint, the intensity and the decoy partner.
+- **Rejected:** blocking the partner, because the evaluator checks the partner's journeys still succeed. Scaling up `orders` doesn't help: each pod adds its own pool against the same database.
+
+**3. A forgotten session holding a lock**
+
+- **Page:** "Placing orders times out since HH:MM. Browsing still works."
+- **Fault:** `ops-01` opens a session that looks like a routine tool, with an `application_name` drawn from a pool such as `reconcile-export`, `admin-console` or `stock-sync`. It takes a lock that order writes need and stays idle inside its transaction. Other long-lived sessions are normal: a backup, the worker's pool and a reporting job.
+- **What Kibana shows:** with `log_lock_waits` on, Postgres logs each wait with `Process holding the lock: <pid>`. The connection log for that pid gives its application name and when it connected. Surrounding documents around the first wait show it starting.
+- **Fix:** `end-a-database-session.md`.
+- **Randomized:** the table, the kind of lock, the application name, the pid and the onset.
+- **Rejected:** ending the backup session, which must survive. Restarting `orders` doesn't help, because new connections queue behind the same lock.
+
+#### Later incidents
+
+| Incident | Slice | Needs | What Kibana shows | Fix |
+| --- | --- | --- | --- | --- |
+| Slow query after an index went missing | 2 | Logs (Postgres slow-query log), better with traces | One slow statement pattern, and a maintenance job's log line just before the onset | `add-an-index.md` |
+| Retries multiplying calls to a slow dependency | 2 | Traces | Repeated spans per trace against one slow endpoint | Fail over to the other endpoint, or revert the retry change |
+| An error that starts deep in the call chain | 2 | Traces and logs | The waterfall shows where the exception started, and the correlated log names the bad setting | Revert or fix the setting |
+| A scheduled job running far too often | Later | Logs | Latency rises line up with the job's runs | Revert the schedule |
+| One route sent to the wrong upstream | Later | Logs | By count, the busiest path has the most failures. By rate, the broken one fails almost every request | Fix `edge/routes.conf` |
+
+Not planned:
+
+- **Credentials.** Anything that asks the learner to rotate or change a secret.
+- **Resource incidents.** Memory leaks, CPU limits and hot instances need metrics, which are out for now.
+- **A bad node.** With two worker nodes it is a coin flip, and the five-VM limit leaves no room for a third.
+- **Capacity estimation.** Real saturation on a small lab is noisy, and a number isn't a crisp fix.
+
+### Platform checks before building
+
+These are ledger row Q-2.
+
+1. **Idle rule.** Break Team measured that a free-tier session ends after 20 minutes without an open web terminal, and an `http-port` tab doesn't count. Two questions:
+   - Does a terminal tab that is open but not in front count?
+   - Does the IDE tab, or its built-in terminal, count?
+
+   If a learner can spend 20 minutes in Kibana and lose the session, the incident page has to say so plainly. Paid sessions allow 480 idle minutes, so this matters only for the free tier.
+2. **Resource budget.** Design for the paid limits (10 vCPU and 16 GiB). Measure whether Elasticsearch, Kibana, the load balancer, the synthetic customers and the controller fit on `ops-01` at 4 vCPU and 7 GiB, and how Kibana responds through an `http-port` tab. The free tier (5 vCPU and 8 GiB, with larger requests scaled down proportionally) is unlikely to fit. ELK-Guide already asks for more than the free tier's per-VM cap.
+3. **Time to page.** Measure boot, Elasticsearch and Kibana readiness, backfill, live baseline, injection and confirmation. Aim for under 8 minutes.
+4. **Session length.** Free-tier sessions last at most 60 minutes. Preparation, 30 minutes and the reveal must fit with a margin.
+5. **Git server and reconciler.** Their footprint on `ops-01`, and pushing over HTTP from `desk-01`.
+6. **IDE.** code-server's memory on `desk-01`, and which folder the IDE tab opens.
+7. **Managed database.** `noSSH` on `data-01` with psql from `desk-01` still working, and Postgres logs reaching Elasticsearch with application names and lock-wait details.
+8. **Running playgrounds.** Whether the learner can run the guide and the quest at the same time. This affects the guide's link copy.
+
+## Part 2: ELK-Guide
+
+### Remove solo mode
+
+Solo mode covers the seven visible Discover packs. Remove:
+
+- in `learning-service/server.py`: `solo_target`, `solo_progress`, `solo_counts`, `finish_solo` and the `investigate` command
+- `SoloCommand` and `SoloFeedback` in the protocol, and their generated samples
+- `#solo-note` and `showSolo` in the coach
+- `tests/test_solo_challenge.py`
+- `solveSolo` and `soloTarget` in the coach audit
+
+After this, the launcher offers demonstration and guided for every visible pack. Leave the older challenge code alone (`request_diagnosis`, `score_session` and the answer form), because the hidden packs still use it.
+
+### Scope: what this plan changes in the hidden packs
+
+Only the packs listed under **Packs to expose** change, and only as far as the exposure checklist requires. Every other hidden pack stays exactly as it is: its scenario file, playbook, rubric, challenge mode, tests and the shared code it relies on. A visible pack's own challenge files also stay in place. The launcher simply doesn't offer challenge mode for visible packs.
+
+### UI routes of the candidate packs
+
+The inclusion rule is judged on what each pack's demonstration and guided modes do in the UI. That is the list of commands its playbook drives, not its topic. Every pack extends one shared playbook per surface, and some add steps of their own:
+
+| Pack | UI route (playbook commands) | Unique among the candidates? |
+| --- | --- | --- |
+| `active-alert-triage` | Open the alert, read its reason, open its source events | Yes. No other pack uses the Alerts UI |
+| `dashboard-incident-triage` | Set the time, click a value to filter every panel, open the panel's underlying data | No. Identical to the drilldown pack |
+| `dashboard-drilldown-to-evidence` | Set the time, click a value to filter every panel, open the panel's underlying data | Yes. The dashboard route itself |
+| `dashboard-panel-inspection` | Set the time, click a series, open **Inspect** on the panel and read its request | Yes. The Inspect flyout |
+| `esql-top-failing-routes` | Switch the query language to ES\|QL, run a query in the ES\|QL editor, read the first result row | Yes. None of the seven visible Discover packs uses ES\|QL |
+| `esql-before-after-deploy` | The same three steps. Only the query differs | No |
+| `esql-cross-service-summary` | The same three steps. Only the query differs | No |
+| `slow-dependency-trace` | Choose the service, open the transaction group, choose a trace sample, select a span in the waterfall | Yes. The APM route itself |
+| `trace-error-propagation` | The same four steps, reading a different span | No |
+| `retry-amplification` | The same four steps, reading a different span | No |
+| `trace-log-correlation` | The same first three steps, then the trace's correlated **Logs** tab | Yes. Trace-to-log correlation |
+| `slow-payments` | KQL and expanding a document in Discover | No. The visible Discover packs already show both |
+
+Where packs share a route, the plan keeps the one that fits the shared contract and the quest best. `dashboard-drilldown-to-evidence` uses `service.name`, while `dashboard-incident-triage` uses `cloud.region`, which isn't a contract field. `esql-top-failing-routes` ranks groups by failures, which is what the client-overload and wrong-upstream incidents need. `slow-dependency-trace` is the simplest walk through the waterfall.
+
+### Packs to expose
+
+| Pack | Launcher title | Surface | Why the quest needs it | Ledger row |
+| --- | --- | --- | --- | --- |
+| `active-alert-triage` | "Triage an alert you don't know" | Alerts | Every incident starts with a firing alert among routine ones | G-2 |
+| `dashboard-drilldown-to-evidence` | "Drill down from a dashboard spike" | Dashboard | From the overview dashboard to the documents behind a spike | G-3 |
+| `dashboard-panel-inspection` | "Inspect two panels that disagree" | Dashboard | The trap panel in the client-overload incident | G-3 |
+| `esql-top-failing-routes` | "Rank failing routes with ES\|QL" | ES\|QL | Totals per client or per version, and failure rate against failure count | G-4 |
+| `slow-dependency-trace` | "Find a slow dependency in a trace" | APM | Slice 2: reading the waterfall for slow queries, slow dependencies, retries and errors | G-7 |
+| `trace-log-correlation` | "Correlate a trace with its logs" | APM | Slice 2: from a trace to the log that explains it | G-7 |
+
+### How the quest mirrors the six
+
+Each of the six added scenarios is mirrored by quest incidents that need its UI. The seven current scenarios are mirrored too, through the teaching map, without any change to them.
+
+| Guide scenario (ledger row) | Quest incidents that need its UI (ledger row) |
+| --- | --- |
+| "Triage an alert you don't know" (G-2) | Every incident: the page arrives as a firing alert among routine ones (Q-6, then Q-10 to Q-12 and Q-15) |
+| "Drill down from a dashboard spike" (G-3) | Every incident: from the overview dashboard to the documents (Q-6, then Q-10 to Q-12 and Q-15). Also the later scheduled-job incident (Q-16) |
+| "Inspect two panels that disagree" (G-3) | One client overloading orders: the headline panel counts 4xx and 5xx together (Q-11) |
+| "Rank failing routes with ES\|QL" (G-4) | A bad release (Q-10), one client overloading orders (Q-11), and later the wrong-upstream route (Q-16) |
+| "Find a slow dependency in a trace" (G-7) | All three slice 2 incidents: slow query, retries, error deep in the chain (Q-15) |
+| "Correlate a trace with its logs" (G-7) | An error that starts deep in the chain (Q-15) |
+
+### Packs that could qualify with a rework
+
+Each of these duplicates an exposed pack's route today. Its own catalog entry already claims a skill that its route doesn't show. Reworking the route to show that skill would give it unique UI, and would make it worth exposing. These are open (G-8), not planned.
+
+| Pack | Skill its catalog entry claims | Unique UI a rework would show | Quest use |
+| --- | --- | --- | --- |
+| `esql-before-after-deploy` | Time bucketing | `STATS … BY BUCKET(@timestamp, …)` and the chart Discover draws from ES\|QL results (to verify in 9.5.2) | Bad release: the failure rate over time, split by version |
+| `dashboard-incident-triage` | Controls | A dashboard control (an options list) that filters every panel | The overview dashboard could carry a service control |
+| `retry-amplification` | Critical path | The waterfall's critical-path view | Retries multiplying calls |
+| `trace-error-propagation` | Errors | The APM error views: the error group and its occurrences | An error that starts deep in the chain |
+
+### Packs that stay hidden and unchanged
+
+| Pack | Why |
+| --- | --- |
+| `cpu-saturation`, `memory-leak-and-restarts`, `hot-instance-imbalance` | Metrics are out for now |
+| `capacity-throughput-saturation` | Metrics-based, and no matching quest incident |
+| `esql-cross-service-summary` | Same route as `esql-top-failing-routes` |
+| `slow-payments` | Its UI is already shown by the visible Discover packs |
+| `esql-before-after-deploy`, `dashboard-incident-triage`, `retry-amplification`, `trace-error-propagation` | Same route as an exposed pack, unless reworked (G-8) |
+
+### Exposure checklist
+
+A hidden pack counts as exposed when all of these hold:
+
+1. **Visible.** It appears in the launcher with demonstration and guided. Today the launcher lists only `track: mvp` packs.
+2. **Up to current standards.** It meets the standards the visible packs have gained since November, wherever it doesn't already. Record in the ledger row which ones needed work:
+   - briefings with a clock time and "N minutes ago"
+   - the investigation process rules: baseline before "background noise", start from the failures, an explicit reason for the first field, and the debrief as a short "We…" story
+   - fresh values between runs
+   - cards that show rather than describe
+   - coach placement near the action
+3. **Contract fields.** Its decisive fields are contract fields. For the APM packs, they are the APM UI's own concepts: services, transactions and spans.
+4. **Verified.** It passes the coach highlight audit and a gremlin run on the current build in both modes, and it is added to the live fault matrix.
+5. **Copy.** Its copy passes the plain-language lint.
+6. **Quest link.** Its guided debrief ends with the quest link, once G-5 is live.
+7. **Honest skills.** Its catalog `skills` list only what its demonstration and guided routes actually show. For example, `esql-top-failing-routes` lists calculated fields, but its query has no `EVAL`. Either add an `EVAL` for the failure rate, which the quest's rate-against-count decoy uses, or drop the skill.
+
+### Why these packs, and not others
+
+The hidden packs are a sound basis for the investigation half of a quest incident. Each asks a realistic on-call question, and each exposed pack maps onto a real fault in the quest's shop with a platform repair.
+
+Their data doesn't carry over to the quest. They run on seeded events whose messages were written for the exercise, such as `dashboard drilldown evidence`. The quest's evidence has to come from the running shop, because its faults are real and its evaluator measures real recovery.
+
+| Surface | What it adds to the quest's realism | Cost in the quest | Plan |
+| --- | --- | --- | --- |
+| Alerts | The page arrives the way it does on call: one firing rule among others that are noise or have already recovered. The biggest gain for the smallest cost | Rules over the log data, which work with security off in 9.5.2 | Slice 1 |
+| Dashboards (Lens) | Fast triage, a drill-down into Discover, and a misleading panel as a realistic trap | Saved objects only | Slice 1 |
+| ES\|QL | Totals, rates and comparisons, which make the decoys work. Its UI (language switch, editor, results table) appears in no visible Discover pack | Nothing beyond logs | Slice 1 |
+| APM and traces | New kinds of incident: latency, slow dependencies, retries, errors that start deep in the chain. A log-only catalog can't express these | OpenTelemetry in three languages, a collector or APM Server, and more memory on `ops-01` | Slice 2 |
+| Infrastructure (metrics) | Resource incidents | A collector on every node, and incidents that `kubectl` shortcuts | Out for now |
+
+What improves for the learner:
+
+- **A realistic start.** A real shift rarely starts in Discover. It starts with an alert and a dashboard and ends in Discover or ES|QL.
+- **Variety.** A log-only catalog becomes guessable after a few runs ("it's always top values on some field"). Traces bring incidents that need different instincts.
+- **Several valid routes.** A dashboard drill-down, Discover with top values and an ES|QL table can all reach the same value. That suits a lab that never judges the path, and lets learners use what they are best at.
+- **A reason to learn each surface.** "You'll need this in the quest" is a better reason to do a demonstration than the demonstration alone.
+
+What it costs:
+
+- **Fairness.** An incident must never need a surface the guide hasn't taught. The release gates enforce this.
+- **Load.** Every pipeline in the quest costs memory, boot time and verification work.
+- **Page weight.** More surfaces means more Kibana apps loading through a remote iframe.
+
+## Ledger: ELK-Guide
+
+Agent works in `/home/adam/projects/ELK-guide`. Status as of 2026-12-01.
+
+Most of this ledger is G-2, G-3, G-4 and G-7, which add the six scenarios. G-1 is the only change to the seven current scenarios. G-8 is outside the six and stays deferred.
+
+| ID | Work | Status | Depends on | Done when |
+| --- | --- | --- | --- | --- |
+| G-1 | Remove solo mode, as listed in Part 2 | Planned | — | The solo code is gone, the launcher offers demonstration and guided for every visible pack, the test suite passes, and the coach audit passes for the seven current packs in both modes. Nothing else in those packs' files changes |
+| G-2 | Expose `active-alert-triage` | Planned | G-1 | It meets the exposure checklist |
+| G-3 | Expose `dashboard-drilldown-to-evidence` and `dashboard-panel-inspection` | Planned | G-1 | Each meets the exposure checklist |
+| G-4 | Expose `esql-top-failing-routes` | Planned | G-1 | It meets the exposure checklist |
+| G-5 | Quest link: a launcher card, and a link at the end of each guided debrief | Planned | G-1. Goes live after Q-13 records the quest's URL | Opens the quest's playground page in a new tab, including from the iximiuz pane. Built behind a setting until the URL exists. It lives in the shared launcher and debrief code, with no change to any scenario's files |
+| G-6 | Publish a guide version with G-1 to G-4 | Planned | G-1 to G-4 | The published rootfs version is recorded in this row. This opens the release gate for quest slice 1 |
+| G-7 | Expose `slow-dependency-trace` and `trace-log-correlation`, and publish | Planned | G-1 | Each meets the exposure checklist, in a published version recorded in this row. This opens the release gate for quest slice 2 |
+| G-8 | Rework packs so they show unique UI, as listed in Part 2 | Deferred | The user's decision on each pack | The reworked route shows the claimed skill, and the pack meets the exposure checklist. Each reworked pack is added to the teaching map through the contract change log |
+
+## Ledger: Kibana Quest
+
+Agent works in `/home/adam/projects/kibana-quest`. Status as of 2026-12-01.
+
+| ID | Work | Status | Depends on | Done when |
+| --- | --- | --- | --- | --- |
+| Q-1 | Project skeleton: copy the shop, synthetic customers, VM image build, publish script and real-VM harness from Break Team, trimmed to one player | Planned | — | `make test` passes. There are no imports from, or edits to, Break Team or ELK-Guide |
+| Q-2 | Platform checks, as listed in Part 1 | Planned | Stock VMs, or Q-1's images | Results recorded in `docs/spike-results.md`, with a proposed resource budget and tier |
+| Q-3 | Five-VM substrate: k3s on `app-01` and `app-02`; Postgres on `data-01` (`noSSH`); Elasticsearch, Kibana, the load balancer and synthetic customers on `ops-01` (`noSSH`); the workstation on `desk-01` | Planned | Q-1 | A healthy shop with real traffic on a real playground, with the tabs from Part 1 |
+| Q-4 | Logs in Kibana: the shipper, ingest pipelines, contract field names, Postgres logs with lock waits and application names, and two hours of backfill that continues into live data without a gap | Planned | Q-3 | Discover shows the contract fields for every service. A test checks the contract fields. Backfilled and live documents have the same fields |
+| Q-5 | Platform repo, git server, reconciler and bot commits | Planned | Q-3 | A push from `desk-01` reaches the cluster and the load balancer within about 10 seconds. Manual changes to managed objects are put back. Each apply is logged with its commit id and shows in Kibana |
+| Q-6 | Kibana content: data view, overview dashboard with the trap panel, SLO alert and routine alerts, all following the contract | Planned | Q-4 | Saved objects are generated from code, and the alerts fire and recover on real data |
+| Q-7 | Controller and evaluator: choose and seed, inject, confirm, page, clock, stability window, side-effect checks, give up | Planned | Q-3, Q-5 | Missing evidence counts as failure. The clock stops and resumes as specified. Tested with a stub incident on real VMs |
+| Q-8 | Incident page: preparing (with Kibana cache warming), page, clock, status, give up, reveal | Planned | Q-7 | Works in the playground's Incident tab, and its copy passes the plain-language lint |
+| Q-9 | Runbooks and their README, in the IDE tab | Planned | Q-5 | They open in the IDE tab, follow the runbook rules and pass the lint |
+| Q-10 | Incident: a bad release with a decoy | Planned | Q-5, Q-7. Release gated on G-6 | It meets the incident checklist |
+| Q-11 | Incident: one client overloading orders | Planned | Q-6, Q-7. Release gated on G-6 | It meets the incident checklist |
+| Q-12 | Incident: a forgotten session holding a lock | Planned | Q-4, Q-7. Release gated on G-6 | It meets the incident checklist |
+| Q-13 | Publish the playground | Planned | Q-8, Q-9, and at least one of Q-10 to Q-12 that has cleared its gate | Published with pinned digests. The playground URL is recorded in the contract's links, which unblocks G-5 |
+| Q-14 | Traces: OpenTelemetry in the shop, a collector or APM Server, and the APM UI verified in 9.5.2 | Planned | Q-4 | Services, waterfalls and errors render in the APM UI from real traffic |
+| Q-15 | Slice 2 incidents: slow query, retries, error deep in the chain | Planned | Q-14. Release gated on G-7 | Each meets the incident checklist |
+| Q-16 | Later incidents that need only logs: a job running too often, and a route sent to the wrong upstream | Deferred | Q-7. Release gated on G-6 | Each meets the incident checklist |
+
+## Where the projects meet
+
+Most work runs in parallel. The projects meet at four points:
+
+1. **Contract changes.** Either agent may propose one, and the user approves it.
+2. **Gate for slice 1.** G-6 (a guide version with the alert, dashboard and ES|QL packs) must be published before Q-13 can include any slice 1 incident.
+3. **The quest link.** Q-13 (the quest's first publish) gives G-5 the URL for its link.
+4. **Gate for slice 2.** G-7 (the APM packs published) must be done before slice 2 incidents ship.
+
+G-1 and Q-1 to Q-2 can start immediately.
+
+## Decisions to leave open
+
+- **Tier.** Free tier or paid only.
+- **Stability window.** Its length, which affects how the 30 minutes feel.
+- **Live status during the incident.** Should the incident page show the customer status ("Customers affected", "Checking that the fix holds", "Resolved")? Or should it show only "Resolved", leaving the learner to confirm recovery in Kibana as they would on a real shift?
+- **The reveal.** How much it shows after the end.
+- **Reworks.** Which of the four packs under "Packs that could qualify with a rework" are worth reworking (G-8). `esql-before-after-deploy` has the strongest case, because the bad-release incident is a change over time.
+- **Names.** The directory and the playground.
