@@ -40,8 +40,9 @@ Agreed on 2026-12-01.
 - **The rule for including a scenario.** A scenario is included when its demonstration and guided modes show specific Kibana UI functionality that no other included scenario shows. Whether two scenarios could be solved by the same method doesn't matter. What matters is whether walking through one shows the learner a part of Kibana the others don't.
 - **The seven current scenarios stay as they are.** Removing solo mode is the only change to them. Their scenario files, playbooks, rubrics and briefings stay as they are, and the inclusion rule isn't reapplied to them. The quest link (G-5) is added to the shared launcher and debrief, not to any scenario's files.
 - **Six scenarios are added.** Six hidden packs that teach the surfaces the quest relies on are exposed, chosen by the rule above: `active-alert-triage`, `dashboard-drilldown-to-evidence`, `dashboard-panel-inspection`, `esql-top-failing-routes`, `slow-dependency-trace` and `trace-log-correlation`. A learner arriving from the guide has then used those parts of Kibana.
+- **The MVP is the thirteen.** Decided on 2026-12-01: ELK-Guide's MVP is now the seven current scenarios plus the six added ones, in demonstration and guided modes. ELK-Guide's README, PLAN.md and FULL_SCENARIO_PLAN.md say so. In the catalog, `"track": "mvp"` marks the scenarios the launcher lists, so each of the six gets it when it meets the exposure checklist.
 - **The bulk of the work.** In ELK-Guide, the main work is adding these six. Each is mirrored by quest incidents that need its UI (see "How the quest mirrors the six").
-- **Every other hidden pack stays exactly as it is.** That covers its scenario files, playbooks, rubrics, challenge mode, tests and the code they rely on. Only the packs exposed for the quest change.
+- **Every other hidden pack stays exactly as it is.** That covers its scenario files, playbooks, rubrics, challenge mode and tests. Only the packs exposed for the quest change. Relaxed by the user on 2026-12-02 for shared code: the coach and service code those packs rely on may change, as long as the lab stays fully playable.
 
 ## How to work on this plan
 
@@ -139,6 +140,7 @@ Both projects follow ELK-Guide's plain-language rules:
 | --- | --- | --- | --- |
 | 2026-12-01 | Initial contract | Plan | Yes |
 | 2026-12-01 | Teaching map narrowed to the packs chosen by the inclusion rule (see Part 2) | Plan | Yes |
+| 2026-12-02 | Field names table, last column: add `active-alert-triage` to `service.name`, `event.outcome` and `url.path`, and the rebuilt `dashboard-panel-inspection` to `http.response.status_code`. No field is added or renamed | ELK-Guide agent (G-2, G-3) | Awaiting the user |
 
 ## Part 1: Kibana Quest
 
@@ -430,7 +432,7 @@ After this, the launcher offers demonstration and guided for every visible pack.
 
 ### Scope: what this plan changes in the hidden packs
 
-Only the packs listed under **Packs to expose** change, and only as far as the exposure checklist requires. Every other hidden pack stays exactly as it is: its scenario file, playbook, rubric, challenge mode, tests and the shared code it relies on. A visible pack's own challenge files also stay in place. The launcher simply doesn't offer challenge mode for visible packs.
+Only the packs listed under **Packs to expose** change, and only as far as the exposure checklist requires. Every other hidden pack stays exactly as it is: its scenario file, playbook, rubric, challenge mode and tests. The shared code it relies on may change, as long as the lab stays fully playable (the user's decision, 2026-12-02). A visible pack's own challenge files also stay in place. The launcher simply doesn't offer challenge mode for visible packs.
 
 ### UI routes of the candidate packs
 
@@ -502,7 +504,7 @@ Each of these duplicates an exposed pack's route today. Its own catalog entry al
 
 A hidden pack counts as exposed when all of these hold:
 
-1. **Visible.** It appears in the launcher with demonstration and guided. Today the launcher lists only `track: mvp` packs.
+1. **Visible.** It appears in the launcher with demonstration and guided. The launcher lists the catalog's `track: mvp` packs, so the pack gets that tag.
 2. **Up to current standards.** It meets the standards the visible packs have gained since November, wherever it doesn't already. Record in the ledger row which ones needed work:
    - briefings with a clock time and "N minutes ago"
    - the investigation process rules: baseline before "background noise", start from the failures, an explicit reason for the first field, and the debrief as a short "We…" story
@@ -544,20 +546,115 @@ What it costs:
 
 ## Ledger: ELK-Guide
 
-Agent works in `/home/adam/projects/ELK-guide`. Status as of 2026-12-01.
+Agent works in `/home/adam/projects/ELK-guide`. Status as of 2026-12-02.
 
 Most of this ledger is G-2, G-3, G-4 and G-7, which add the six scenarios. G-1 is the only change to the seven current scenarios. G-8 is outside the six and stays deferred.
 
 | ID | Work | Status | Depends on | Done when |
 | --- | --- | --- | --- | --- |
-| G-1 | Remove solo mode, as listed in Part 2 | Planned | — | The solo code is gone, the launcher offers demonstration and guided for every visible pack, the test suite passes, and the coach audit passes for the seven current packs in both modes. Nothing else in those packs' files changes |
-| G-2 | Expose `active-alert-triage` | Planned | G-1 | It meets the exposure checklist |
-| G-3 | Expose `dashboard-drilldown-to-evidence` and `dashboard-panel-inspection` | Planned | G-1 | Each meets the exposure checklist |
-| G-4 | Expose `esql-top-failing-routes` | Planned | G-1 | It meets the exposure checklist |
-| G-5 | Quest link: a launcher card, and a link at the end of each guided debrief | Planned | G-1. Goes live after Q-13 records the quest's URL | Opens the quest's playground page in a new tab, including from the iximiuz pane. Built behind a setting until the URL exists. It lives in the shared launcher and debrief code, with no change to any scenario's files |
-| G-6 | Publish a guide version with G-1 to G-4 | Planned | G-1 to G-4 | The published rootfs version is recorded in this row. This opens the release gate for quest slice 1 |
+| G-1 | Remove solo mode, as listed in Part 2 | Done | — | The solo code is gone, the launcher offers demonstration and guided for every visible pack, the test suite passes, and the coach audit passes for the seven current packs in both modes. Nothing else in those packs' files changes. **Evidence (2026-12-01, uncommitted):** the solo parts of commit 7f05aab are reversed, and `server.py` matches its version before that commit. The launcher offers Demonstration and Guided practice only. No pack file changed. `python -m unittest discover -s tests`: 250 OK. `node --test`: 150 OK. Coach audit at 1440×900: 14/14 cases, 0 findings (7 packs × demonstration and guided), `recordings/audit/g1-solo-removed` |
+| G-2 | Expose `active-alert-triage` | Done | G-1 | It meets the exposure checklist. **Evidence (2026-12-02, uncommitted):** `track: mvp`, listed first of the six. Standards that needed work: the briefing names the rule and asks whether customers are affected now. The copy was rewritten to the process rules (a reason for the first choice, nothing claimed before it is on screen, the debrief as a "We…" story) and to show rather than describe. Contract fields: `service.name`, `event.outcome`, `url.path`. The shared fixes it needed are under "Shared groundwork" and "Coach fixes from the gremlin runs" in the handoff notes. Verified: coach audit 6/6 cases, 0 findings (`recordings/audit/v3-active-alert-triage`). Gremlin, both scopes, 8/8 episodes (`recordings/gremlin/v3-active-alert-triage-*`), and the round-2 failure passes on replay (`recordings/gremlin/replay-8`). Live fault matrix 6/6. Still open, not required: routine alerts (see the handoff notes) |
+| G-3 | Expose `dashboard-drilldown-to-evidence` and `dashboard-panel-inspection` | Done. The panel pack's rebuild awaits the user's review | G-1 | Each meets the exposure checklist. **Evidence (2026-12-02, uncommitted):** both `track: mvp`. Standards that needed work, in both: the scope step's window comes from the report's clock time (the demonstration types a fixed start). Isolate says "start from the failures", with an explicit reason for the first split. Evidence claims only what is on screen. The debrief is a "We…" story, and the briefing says 4 to 5 minutes ago. In the drilldown pack also: the "a orders" article, and reasoning for the scope step. **The panel pack is rebuilt** as the quest's trap panel (Q-11). Its new `service-health-overview` dashboard has a Failed requests panel that counts status codes from 400 up, and a 5xx events over time panel that counts from 500 up. The run's failures are 4xx (429, 403, 404 or 409), so the panels disagree, and Inspect on Failed requests shows the range. It replaces `payments-overview`, which no other pack used. Contract field: `http.response.status_code`. **This rebuild needs the user's review.** Verified: coach audit 6/6 cases each, 0 findings (`recordings/audit/v3-dashboard-*`, and `v5-dashboard-drilldown-to-evidence` after the last coach fix). Gremlin, both scopes, 7/8 episodes each in round 3 (`recordings/gremlin/v3-dashboard-*`). Every failed episode from rounds 2 and 3 passes on replay with the fixes (`recordings/gremlin/replay-8`). Live fault matrix: drilldown 6/6, panel 4/4 |
+| G-4 | Expose `esql-top-failing-routes` | Done | G-1 | It meets the exposure checklist. **Evidence (2026-12-02, uncommitted):** `track: mvp`. Honest skills (item 7): the query now has `EVAL failure_rate = ROUND(100.0 * failures / total, 1)` and sorts by it. Each run seeds a decoy route with more failures but a lower rate, the quest's rate-against-count decoy. The brief, briefing, steps and conclusion were rewritten around the rate. Verified: coach audit 6/6 cases, 0 findings (`recordings/audit/v5-esql-top-failing-routes`). Gremlin, both scopes: 8/8 episodes in the last round (seed 101, `recordings/gremlin/v5-esql-top-failing-routes-*`). The one round-4 failure, an Inspector left open over a hidden results table, is fixed (`recordings/gremlin/v5-esql-top-failing-routes-*`). Earlier rounds' failures pass on replay (`recordings/gremlin/replay-8`, `replay-9`). Live fault matrix 6/6 |
+| G-5 | Quest link: a launcher card, and a link at the end of each guided debrief | Blocked | G-1. Goes live after Q-13 records the quest's URL | Opens the quest's playground page in a new tab, including from the iximiuz pane. Built behind a setting until the URL exists. It lives in the shared launcher and debrief code, with no change to any scenario's files. **Built and tested (2026-12-01, uncommitted). Waiting only for Q-13's URL.** The setting is `KIBANA_QUEST_URL`, read by `browser-telemetry` and `learning-service`. It is empty in `docker-compose.yml` and `iximiuz/start-lab.sh`, so nothing shows. To go live, set it in `start-lab.sh` and publish. Tests: `tests/test_quest_link.py`, `guided-debrief.test.mjs`, and an audit check (`quest_link`). With a stand-in URL, a COOP same-origin pane opened the card's page in a new tab, and a guided run showed the link (`recordings/audit/g5-quest-link-2`) |
+| G-6 | Publish a guide version with G-1 to G-4 | With the user | G-1 to G-4 | The published rootfs version is recorded in this row. This opens the release gate for quest slice 1. **2026-12-02:** G-1 to G-4 are ready. The user commits, builds and publishes the rootfs, and does the manual QA, themselves. The next agent asks the user for the published version and records it here, then marks this row Done |
 | G-7 | Expose `slow-dependency-trace` and `trace-log-correlation`, and publish | Planned | G-1 | Each meets the exposure checklist, in a published version recorded in this row. This opens the release gate for quest slice 2 |
 | G-8 | Rework packs so they show unique UI, as listed in Part 2 | Deferred | The user's decision on each pack | The reworked route shows the claimed skill, and the pack meets the exposure checklist. Each reworked pack is added to the teaching map through the contract change log |
+
+### Handoff notes for the next ELK-Guide agent
+
+Written 2026-12-01, after G-1 and G-5. Updated 2026-12-02, after the shared groundwork and G-2, and again after G-3 and G-4. These notes are for whoever picks up this ledger next.
+
+**Where things stand**
+
+- **G-1 and G-5 are committed** in ELK-Guide (`ef25482`). The groundwork and G-2 to G-4 were uncommitted on 2026-12-02, and the user is committing them with G-6. Check `git log` first. Commit only when the user asks.
+- **The local stack runs the latest code,** with the quest link off.
+- **Solo mode is gone, challenge mode isn't.** The challenge code (`request_diagnosis`, `score_session`, the answer form) stays for the hidden packs. The launcher no longer offers it. `coach-audit.mjs` and `gremlin.mjs` start a challenge through the API handoff when asked with `--mode challenge`, and default to demonstration and guided.
+- **The launcher lists 11 scenarios:** the seven Discover packs, then the alert, drilldown, panel and ES|QL packs. The README, PLAN.md and FULL_SCENARIO_PLAN.md describe the MVP as thirteen, because the two APM packs join it with G-7.
+- **Last checks, 2026-12-02:**
+  - The running images matched the working tree, file for file.
+  - The launcher showed the 11 cards, with Demonstration and Guided only.
+  - The full audit of the 11 was stopped at the user's request, after 14 cases passed with 0 findings (`recordings/audit/final-launcher-11`).
+  - The earlier results are in the G-2 to G-4 rows and under "Coach fixes from the gremlin runs".
+- **Next steps, in order:**
+  1. **G-6:** ask the user for the version they published, and record it in G-6's row. If they report problems from their QA, fix those first.
+  2. **G-7:** expose `slow-dependency-trace` and `trace-log-correlation`, following G-2 to G-4. Read each pack against the exposure checklist, the process rules and the copy rules (see "What a first pass found" below). Then give it `"track": "mvp"` after the ES|QL pack in `learning/catalog.json`. Verify with the coach audit, gremlin in both scopes, and the live fault matrix, and record the evidence in the row. G-7 includes a publish. Ask the user whether they publish it themselves, as they did G-6. Never run `iximiuz/publish-rootfs-image.sh` without the user's go-ahead.
+  3. G-8 stays deferred until the user decides on each pack.
+- **Waiting on the user** (ask, don't decide):
+  - **The rebuilt panel pack** (G-3) needs their review. Their manual QA for G-6 may settle it.
+  - **The contract change log row of 2026-12-02**, which adds the alert and panel packs to the field names table, awaits approval. Until it is approved, don't edit the table.
+  - **Routine alerts** for `active-alert-triage` (see "What a first pass found") are not built.
+  - **Two of the seven original packs:** `http-error-regression` and `rare-error-signature` can say the problem was "noticed" before their first failure shows. They weren't changed, because the seven are frozen. Raise it with the user, who may allow the fix.
+
+**Shared groundwork: done 2026-12-02**
+
+- **Launcher visibility.** The user decided that ELK-Guide's MVP now includes the six (see Decisions). So the `mvp` track means "the launcher lists it", and each of the six gets `"track": "mvp"` in `learning/catalog.json` when it meets the exposure checklist. No second track value is needed.
+  - The tests that meant "the Discover log hunts" no longer read the track that way. `tests/test_prepared_runs.py` exempts launcher packs that write something shared (`WRITES_SHARED`, the alert pack). The challenge `CASES` in `tests/test_pack_rules.py` must cover every hidden pack, and may keep a visible pack's case. `tests/test_randomization.py` already lists the log hunts by id (`LOG_HUNT_PACKS`).
+  - The other MVP-wide rules (guided prompts that don't name a field, background traffic either side of the incident) now apply to each pack as it is tagged. Both held for the alert pack without changes.
+  - **Card order.** The six follow the seven Discover packs in the catalog, in the order of "Packs to expose": the alert pack first, as the way in.
+- **Gremlin covers every surface** (checklist item 4). It explores the Kibana apps the scenario's own route visits: the app the pack opens in, plus Discover (and Kibana's `/app/r` redirect on the way) when one of its steps pivots there (`routeApps` in `scenario-recorder/gremlin.mjs`). Leaving those apps counts as navigation and is recovered as before. Tested in `scenario-recorder/test/gremlin.test.mjs`.
+- **Alert rule ids are unique across Spaces.** Kibana keeps rules as "multiple-isolated" saved objects (verified 9.5.2: the same id in a second Space gets 409, then 404). The alert pack's fixed rule id therefore broke any run started while an earlier run's Space still existed (completed runs are kept 10 minutes): demonstration then guided practice got "Preparation did not complete". The pack now names its rule per run (`${run_id}`), and `create_alert_rule` in the controller accepts a 409 only when the rule is in the run's own Space. Tests: `AlertRuleTests` in `tests/test_surface_data.py`.
+- **Two shared coach fixes that every pack with a pivot needs** (found by the alert pack's first audit, and needed by G-3's drill-down too):
+  - A step that opens Discover through another page's link (an alert's View in Discover, a panel's Explore in Discover) gets no `result_state`. Before, the coach "put back" the earned search on arrival, which dropped the link's own filter: the alert's "Rule query DSL" filter, so Discover listed every event, not the rule's matches. `OPENS_LINKED_SEARCH` in `learning-service/server.py`, and `result_state` is optional in `protocol.d.ts`.
+  - A guided last step that opens another page now shows its result card on that page before the debrief. Before, the leaving page took the service's `complete` and opened the debrief at once, and the result card never showed (`onComplete` in `kibana-coach/src/content-script.js`).
+- **Prepare-ahead.** `active-alert-triage` is never prepared ahead, because its managed alert rule touches other runs. Its Start is slower than the others'.
+- **Verification tools:**
+  - **Coach audit.** `cd scenario-recorder && PW_CHANNEL=chrome node coach-audit.mjs --scenario <id> --mode demonstration --mode guided` runs both viewports at normal and Advance speed. A pack the launcher doesn't list starts through the API handoff.
+  - **Gremlin.** `PW_CHANNEL=chrome node gremlin.mjs --scenario <id> --seed 41 --episodes 2 --actions 8`, and again with `--scope expanded`.
+  - **Live fault matrix.** `python tests/live_scenario_matrix.py --scenario <id> --replay` takes any pack, and it already declares distractors for these packs.
+  - **Replay a failed gremlin episode** with `node gremlin.mjs --replay <episode dir> --out <dir>`, after a fix. Give each scope its own `--out`. Episode names are the same in baseline and expanded, so one scope's episodes overwrite the other's.
+  - **One audit or gremlin run at a time.** They share the local Elasticsearch, Kibana and Chrome. A run that is stopped partway can leave its lab Space (`lab-<run id>`) and the alias `lab-run-<run id>`. Delete both if the controller no longer knows the run.
+  - **Disk.** Elasticsearch's disk watermarks are 20 GB free (low), 10 GB (high) and 5 GB (flood stage). With about 11 GB free, runs failed to prepare ("timed out"), so keep well above 20 GB. Gremlin `trace.zip` files under `recordings/` are the usual cause, so delete old ones.
+  - **Regression check for the hidden packs that share code:** `node coach-audit.mjs --scenario dashboard-incident-triage --scenario capacity-throughput-saturation --scenario esql-before-after-deploy --scenario esql-cross-service-summary --mode demonstration --mode guided --viewport 1440x900 --speed normal`.
+- **Test commands:**
+  - `python3 -m unittest discover -s tests` (253 tests on 2026-12-02). `test_a_scenario_started_again_is_a_new_incident_in_every_value` fails now and then. Run it again before investigating.
+  - `node --test kibana-coach/test/*.test.mjs scenario-recorder/test/*.test.mjs` (169 tests on 2026-12-02. A bare directory argument fails on Node 22). `PW_CHANNEL=chrome` uses the installed Chrome for the browser tests.
+  - After any protocol change, run `cd kibana-coach && npm run check:protocol`. It regenerates the samples and type-checks them strictly.
+  - Deploy to the local stack with `docker compose up --build -d --wait scenario-controller learning-service kibana-gateway browser-telemetry`. The catalog and packs are baked into the controller and learning-service images.
+
+**Coach fixes from the gremlin runs (2026-12-02)**
+
+Five gremlin rounds on G-2 to G-4 (seeds 41 to 101) found these. Each failed episode passes on replay with the fixes. The coach's unit tests cover the dashboard return and search restore, the ES|QL fixes, the Inspector and the toast keep-out. Leaving edit mode, the panel's ⋮ menu, the cursor guard and the harness changes are checked only by the replays.
+
+- **Leaving the run's dashboard.** A learner who opened the dashboard list (breadcrumb) or Home (logo) left a demonstration failing at every Try again. `kibana-bootstrap.js` now stores the run's first page as `home` in the `incident-coach:auto-connect` session config. The dashboard adapter's `returnHome` takes the learner back before a step (verified 9.5.2: a pushed `/app/dashboards#/view/<id>?_g=...` plus `popstate` returns in place, with no reload).
+- **Dashboard edit mode.** In edit mode, Inspect moves into the panel's ⋮ menu, and the old fallback clicked Explore in Discover instead. The adapter now leaves edit mode first (a pushed `_a=(viewMode:view)`), and falls back to the panel's own ⋮ menu.
+- **The dashboard's earned search.** A typed query (`status_code: 999`) or a one-minute window emptied every panel. `restoreSearch` puts back the earned window, no query and the step's `earned_filter` before the coach acts.
+- **ES|QL.** The coach restores only the window in an ES|QL view (Show me after "Last 1 minute" ranked one route). A switch to ES|QL that finds Discover already in ES|QL mode completes, and the result card waits for the first ES|QL search. A step closes Discover's Inspector if a learner left it open, and an ES|QL result step shows a collapsed results table.
+- **The coach card and the cursor.** The card keeps off Kibana's notices (toasts). The cursor never moves to a control that has left the page (it went to the top-left corner).
+- **The harness** (`scenario-recorder/audit/session.mjs`, `harness.mjs`). It closes the coach's reopened briefing and any Kibana dialog before it presses a coach button, as a learner would. It doesn't fail a step the learner did themselves during a paused demonstration. It waits for a result card it advanced past early. `/internal/access_control/global_access/dashboard` answers 500 with security off, and is listed as a known silent failure.
+
+**These reach hidden packs.** The plan's scope rule first kept the shared code that hidden packs rely on unchanged too. The user relaxed that on 2026-12-02 (see Decisions). No hidden pack's files changed, but this shared code did:
+
+- The dashboard adapter's changes reach `dashboard-incident-triage` and `capacity-throughput-saturation`. Both also extend `templates/playbooks/dashboard.json`, so exposed-pack changes go in the packs' own `goal_overrides`, never in the template.
+- The ES|QL changes reach `esql-before-after-deploy` and `esql-cross-service-summary`.
+- The card, cursor, Inspector and `home` changes reach every pack. Each acts only in the situation it fixes (a toast, a detached control, an open Inspector, a learner off the dashboard).
+
+Regression evidence, in demonstration and guided at 1440×900: the seven visible Discover packs pass the coach audit, 14/14 cases, 0 findings (`recordings/audit/v4-seven-original`). That run had every fix but the Inspector one, which acts only when an Inspector is open. The four hidden packs above pass with every fix, 8/8 cases, 0 findings (`recordings/audit/v5-hidden-shared`). **The user decided (2026-12-02) that these fixes stay:** how the shared code treats hidden packs doesn't matter, as long as the lab is fully playable.
+
+**What a first pass found in the six packs**
+
+This list isn't exhaustive. Each pack still needs a full read against the exposure checklist, the user's investigation process rules (baseline before "background noise", start from the failures, exact quantifiers, nothing claimed before it is on screen, an explicit reason for the first field, the debrief as a short "We…" story) and the copy rules.
+
+- **All six:**
+  - The briefing has `noticed_at`, so it shows a clock time with "N minutes ago". No pack has `timing` or `timed_facts`.
+  - 12 seeds give 4 to 10 distinct parameter sets.
+  - The routes are as listed under "UI routes of the candidate packs".
+  - Their guided and demonstration copy is the shared template's, and generic. Examples: "the value that stands out" and "whose latency or failures stand out". The rule asks for an explicit reason for the first choice.
+- **`active-alert-triage` (G-2):** done, see its ledger row. Still open, not required by the checklist: the run has one alert and no routine ones, while the quest's page arrives "among routine ones". A second, routine rule (noise that fires, or one that has recovered) would make the first step a real choice and make its drift note reachable. Not built, awaiting the user's decision.
+- **`dashboard-panel-inspection` and `dashboard-drilldown-to-evidence` (G-3), seen while doing G-2.** All the G-3 and G-4 points below are done (2026-12-02, see the rows):
+  - The panel pack's isolate evidence states what its Inspect step only shows later ("That series counts transactions only"), which breaks "nothing claimed before it is on screen".
+  - Its inspect step is titled "Check the records behind the chart" though it opens Inspect, and a hint reads "Failed payment transactions's request".
+  - Both packs' isolate steps pick "the value that stands out" with no reason for the choice.
+- **`dashboard-drilldown-to-evidence` (G-3):**
+  - The evidence copy reads "is a orders request" (wrong article).
+  - The scope step's demonstration has no reasoning.
+- **`dashboard-panel-inspection` (G-3):** its isolate evidence has a semicolon ("counts transactions only; the other panel…"). The plain-language lint doesn't catch semicolons in pack copy.
+- **`esql-top-failing-routes` (G-4), done:**
+  - Its skills list `calculated-fields`, but the query has no `EVAL` (checklist item 7).
+  - Its briefing says counts can hide a smaller route that fails more often, yet the query only sorts by failures.
+  - Adding `EVAL` for the failure rate fits both, and the quest's rate-against-count decoy.
+- **`trace-log-correlation` (G-7):** its skills list `time-context` and `document-details`, but its route ends on the trace's Logs tab without opening a log document. Check whether that's honest, then rework the route or the skills.
+- **`slow-dependency-trace` (G-7):** no specific gap found yet beyond the generic template copy.
 
 ## Ledger: Kibana Quest
 
