@@ -1,5 +1,7 @@
 # VM Guide: an adaptive, three-mode VictoriaMetrics lab (plan)
 
+> **First-release scope (2026-12-06):** [VictoriaMetrics Remote Lab](VICTORIAMETRICS_REMOTE_LAB_PLAN.md) is the current plan for an iximiuz launch with Demonstration and Guided mode only. This document remains the broader design reference; its Solo mode, eight-scenario MVP, and operator tracks are deferred. A separate later incident project will own realistic remediation.
+
 **Status:** planning draft, 2026-11-24. This guide copies the approach of `~/projects/ELK-guide` and applies it to VictoriaMetrics. It covers the same three modes, the same goal-graph engine, coaching inside the real UI, randomized runs from a seeded key, and the same iximiuz rootfs publishing. It also builds in what the ELK guide's history taught. Items marked **Spike** are facts to confirm in the first days of the build. Each has a fallback, so no milestone waits on one.
 
 Revised the same day after review:
