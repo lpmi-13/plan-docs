@@ -1,6 +1,6 @@
 # Feature Map for a React + Django Application (implementation guide)
 
-**Status:** an implementation guide, written on 2026-12-06. It is based on Lauren Tan's talk *All Code Is Slop (Except Mine)* (AI Engineer Code Summit, [youtu.be/O_zcc6Xl12g](https://youtu.be/O_zcc6Xl12g)) and on the source of the pstack skills it points to ([github.com/cursor/plugins/tree/main/pstack](https://github.com/cursor/plugins/tree/main/pstack), MIT). Every technical fact the guide relies on was checked against the named versions on that date (Appendix B), and the versions follow Appendix C.
+**Status:** an implementation guide, written on 2026-12-06 and revised on 2026-12-07, when a review for use as a learning lab's source fixed the worked example's tests, filled gaps in the checks' rules, and added the app's own CLI (§5.4). It is based on Lauren Tan's talk *All Code Is Slop (Except Mine)* (AI Engineer Code Summit, [youtu.be/O_zcc6Xl12g](https://youtu.be/O_zcc6Xl12g)) and on the source of the pstack skills it points to ([github.com/cursor/plugins/tree/main/pstack](https://github.com/cursor/plugins/tree/main/pstack), MIT). Every technical fact the guide relies on was checked against the named versions on that date (Appendix B), and the versions follow Appendix C.
 
 **Who it is for:** someone who has never built a feature map. They need to be able to run their React (TypeScript) frontend and Django API locally, and to edit the CI configuration. They do not need any Playwright experience.
 
@@ -22,7 +22,7 @@ These are settled, and are not to be reopened without a reason:
 - **Journeys run against a verify stack.** That is a throwaway copy of the app with production-style settings, the production frontend build, and the same database major version as production. Each run starts from empty, migrates, and loads the same seed data.
 - **Every sub-feature leaves proof:** a full-page screenshot and an ARIA snapshot (an accessibility-tree snapshot) of the final state. When it changes data, it also leaves a read-only second look at the stored rows. Playwright traces and video are on for every test.
 - **Tooling:** the map tools and journey tests are TypeScript compiled with `tsc` in strict mode, on Node.js 26 LTS. The Django-side helpers live in the backend's existing uv project. The Django code in this guide was checked on Django 5.2 LTS with Django REST framework 3.18.
-- **Agents drive the browser with Playwright's `playwright-cli`.** For everything specific to the app, they use the repository's own `verify` CLI (§9).
+- **People and agents drive the app with its own CLI.** `taskboard` signs in as seed users, clicks and fills by role and accessible name only, and prints the page and the API calls that each action caused (§5.4). It belongs to the app, not to the map. The repository's `verify` CLI runs the stack (§5.3), and `playwright-cli` covers anything generic (§9.1).
 - **CUJs and SLOs are derived from the map.** A CUJ is a journey marked with a tier. An SLO names the journey's endpoints by their map IDs, and CI checks that the SLO still covers everything the journey depends on.
 
 ---
@@ -33,7 +33,7 @@ In the talk, Lauren Tan's team keeps a feature map inside their "runtime verific
 
 > "basically kind of like a site map of all of the features that are available in your application from the user's point of view. And so with this, agents don't need to guess when you say, you know, the thingy in the left sidebar, it gives you some shared vocabulary." (10:16)
 
-The slide draws it as three steps: **what features exist**, **how users reach it**, and **what proves it works**. A second box beside it reads **CLI: drive the real app**, and both point to **agent checks its own work**.
+The slide draws it as three steps: **what features exist**, **how users reach it**, and **what proves it works**. A second box beside it reads **CLI: drive the real app**, and both point to **agent checks its own work**. In this guide, that second box is the app's own CLI (§5.4).
 
 Three other points from the talk shape this guide:
 
@@ -99,6 +99,10 @@ Substitute your own app's names everywhere. Nothing in the guide depends on Task
 ### 4.1 Repository layout
 
 ```text
+cli/                              the app's own CLI (§5.4): part of the app, not of the map
+  src/taskboard.ts                sign-in, open, snapshot, aria-click, aria-fill, screenshot, close
+  .state/                         gitignored; one browser profile and screenshot trail per stack
+  package.json                    with a committed package-lock.json
 backend/
   verify_support/                 a small Django app, installed only in verify settings
     middleware.py                 adds the X-Route header
@@ -137,7 +141,7 @@ verification/
 **Backend endpoints** are written `METHOD route`, using the exact string Django builds for `resolver_match.route`. Never type one. Run the inventory command (§6.1) and copy the line it prints. Some notes:
 
 - **Prefer path-style router URLs.** Django REST framework's `DefaultRouter` makes regex routes, such as `api/projects/<int:project_id>/tasks/(?P<pk>[^/.]+)/$`. It also adds a second "format suffix" route (such as `tasks.json`) for every endpoint. `SimpleRouter(use_regex_path=False)` gives `api/projects/<int:project_id>/tasks/<str:pk>/` instead, with no suffix routes. That halves the number of IDs and makes them readable. It does change matching a little: `<str:pk>` accepts dots and `[^/.]+` does not. Run your tests after the switch, and set `lookup_value_converter` on a viewset if you need to.
-- **Function views** have no declared methods, so the inventory lists them once with the method `*`.
+- **Function views** have no declared methods, so the inventory lists them once with the method `*`. Such an ID covers every method: the checks treat an observed `GET healthz` as `* healthz` when the inventory lists that route only with `*`.
 - **Quote IDs in YAML with single quotes.** Regex routes contain backslashes, and single quotes keep them literal: `'GET ^legacy/(?P<slug>[-\w]+)/$'`.
 
 **Frontend routes** are React Router path patterns, kept in `frontend/src/routes/paths.json`. A JSON file is plain data, so the app imports it, the checker reads it, and no React code has to load in Node:
@@ -179,7 +183,7 @@ Each journey file has YAML frontmatter, which the tools read, and a short body, 
 id: create-task
 title: Create a task
 owner: tasks-team
-actors: [alice, bob, mallory]
+actors: [bob, mallory]
 entry_points:
   ui:
     - route: /projects/:projectId/tasks
@@ -195,7 +199,7 @@ sub_features:
   - id: create-task-happy
     kind: happy
     changes_data: true
-    proves: the new task is listed for every member and is stored with status "open"
+    proves: the new task appears in the project's task list, and is stored open and unassigned
   - id: create-task-empty-title
     kind: failure
     changes_data: false
@@ -219,6 +223,7 @@ A project member adds a task to a project's task list. The task starts open and 
 
 - The task list refreshes after the create request returns. Wait for the new row; never sleep for a fixed time.
 - Titles are trimmed, so a title of only spaces counts as empty.
+- Outsiders get 404, not 403: the API hides projects a user isn't in.
 ```
 
 The fields:
@@ -254,8 +259,11 @@ The body must contain `# <title>`, a one-paragraph summary, `## How users get he
   reason: OpenAPI document for client generation; no user reaches it
 ```
 
+An entry has either `match`, which names one exact endpoint ID or `paths.json` route, or `prefix`, which covers every endpoint whose route starts with it, whatever the method. An entry that matches nothing fails `check` (§6.3 rule 5), so the list can't collect leftovers.
+
 ```yaml
 # verification/pending.yaml: written once by `feature-map baseline`. Entries may be removed, never added.
+# The file stays once written; when it is empty it reads `api: []` and `ui: []`.
 api:
   - 'DELETE api/projects/<int:project_id>/tasks/<str:pk>/'
   - 'POST api/projects/<int:project_id>/invitations/'
@@ -476,6 +484,7 @@ Add a production `/healthz` that returns `{"git_sha": "<GIT_SHA>"}`, if the app 
 | `doctor` | Runs the read-only checks below. It exits non-zero and names the failing check. |
 | `seed` | Runs `verify_seed` again, after a run that changed seed data by mistake. |
 | `readback <model> --where k=v` | Runs `verify_readback` and prints its JSON. |
+| `inventory` | Runs `feature_inventory` inside `backend` and prints its JSON: the inventory of the build that is actually running. `check-run` needs it (§7.6). |
 | `journey <id>` | Runs `npx playwright test --grep '@journey:<id>(?=\s\|$)'`. |
 | `logs` | Prints `docker compose logs` for the stack. |
 | `down` | Runs `docker compose -p $VERIFY_PROJECT down -v`. It removes only the stack this project started, and keeps `artifacts/`. |
@@ -494,11 +503,53 @@ The doctor's checks:
 
 Use a different `VERIFY_PROJECT` and `VERIFY_PORT` to run two stacks side by side, for example one per worktree.
 
-### 5.4 Done when
+### 5.4 The app's own CLI: drive it by accessible name
+
+People and agents also need to drive the running app from a terminal: to look around, to see what an action calls, and to replay what a journey does. This is the talk's second box, "CLI: drive the real app". `playwright-cli` can drive any web page (§9.1), but a CLI that belongs to the app speaks its language. It knows the seed users, it reaches elements only by role and accessible name, and it reports each action in the terms the map uses.
+
+`cli/src/taskboard.ts` is part of the app, not of the map. It knows nothing about journeys, the map's files, or the checks, so it is useful before the map exists and keeps working however the map changes. It compiles with `tsc`, like the verify tools, and installs as `taskboard`. If your app has no such CLI yet, build this one now. It is about 150 lines on top of Playwright's library.
+
+| Command | What it does |
+| --- | --- |
+| `sign-in <user>` | Starts the stack's browser if it isn't running, and signs in as a seed user through the real sign-in page |
+| `open <path>` | Goes to a path, as a user typing the address would |
+| `snapshot` | Prints the ARIA snapshot of the page's `main` landmark: every role and accessible name a user can act on |
+| `aria-click --role <role> --name <name>` | Clicks the one element with that role and accessible name |
+| `aria-fill --label <label> --value <text>` | Fills the one field with that label |
+| `screenshot [file]` | Saves a full-page screenshot |
+| `close` | Stops the stack's browser |
+
+Every command that acts prints the same short report. With `--show-header X-Route`, or `TASKBOARD_SHOW_HEADER=X-Route` in the environment, each call also shows that response header, which names the URL pattern that served it (§5.2):
+
+```text
+$ taskboard aria-click --role button --name "Create task"
+did      click button "Create task"
+page     /projects/1/tasks
+calls    POST /api/projects/1/tasks/ -> 201   POST api/projects/<int:project_id>/tasks/
+         GET  /api/projects/1/tasks/ -> 200   GET api/projects/<int:project_id>/tasks/
+code     await page.getByRole('button', { name: 'Create task' }).click();
+screen   cli/.state/verify-local/screens/004-click.png
+```
+
+How it behaves:
+
+- **Role and accessible name only.** It accepts no CSS selectors, element positions, or test IDs. If it can't reach an element, the element has no accessible name, and that is an accessibility bug to fix in the app. Journey tests follow the same rule (§7.4). So the CLI, the tests, and the `how` lines in journey files all name things the same way, which is the shared vocabulary the talk describes (10:16).
+- **Exactly one match.** When a role and name match no element, or several, the command fails and lists the elements that have that role, with their names.
+- **Calls belong to one action.** It records responses from the start of the action until no request has been in flight for 500 ms, with a limit of 10 s. A quiet period like this is fine in a tool for looking around. It never belongs in a gate (§7.4).
+- **Each action prints its Playwright line,** so walking a journey with the CLI drafts its spec (§7.4).
+- **Each action saves a numbered screenshot,** so a session leaves a trail that someone else can look through.
+- **One browser per stack.** The first command starts headless Chromium with a remote-debugging port bound to 127.0.0.1, and a profile in `cli/.state/$VERIFY_PROJECT/`. It leaves the browser running. Later commands attach with Playwright's `connectOverCDP` and detach when done, so the page and the signed-in session carry over (Appendix B). It targets the same `VERIFY_BASE_URL` or `VERIFY_PORT` as the tests, so it never drives a stack you didn't start.
+- **`--json` on every command,** for agents.
+
+**In the learning lab built from this guide** ([FEATURE_MAP_LAB_PLAN.md](FEATURE_MAP_LAB_PLAN.md)), `taskboard` comes with the app, as it would in a mature product, and learners write everything that belongs to the map. Its calls show only paths until a learner has written the route middleware and turned on `--show-header`. From then on, the same calls print as map IDs. The lab shows the screenshot folder in a browser tab, so learners can see what the headless browser sees.
+
+### 5.5 Done when
 
 1. From a fresh clone, `npm run verify -- up` and then `npm run verify -- doctor` succeed, locally and in a CI job.
 2. **It can fail:** stop the `backend` container, and the doctor names the backend build check. Commit a change without restarting the stack, and it reports a stale build.
 3. `npm run verify -- down` leaves nothing behind: `docker ps --filter label=com.docker.compose.project=$VERIFY_PROJECT` prints no containers.
+4. `taskboard sign-in bob`, then `taskboard open /projects`, then `taskboard aria-click --role link --name "Seed project"` each print a page, calls, and a code line. The last two commands find the session that the first one signed in.
+5. **The CLI can fail usefully:** `aria-click` with a name that isn't on the page exits non-zero and lists the names that are.
 
 **Value in CI already:** a job that boots the stack catches broken migrations, settings, and builds before anyone merges them.
 
@@ -559,7 +610,7 @@ class Command(BaseCommand):
         self.stdout.write(json.dumps(items, indent=2))
 ```
 
-The join rule was tested against `resolve()` on Django 5.2.20 with DRF 3.18.3: nested `include()`, `DefaultRouter`, `SimpleRouter(use_regex_path=False)`, and `re_path()` all matched (Appendix B). If a future Django release changes how it builds the route string, §7.4's check fails on the first journey run, so a mismatch can't go unnoticed.
+The join rule was tested against `resolve()` on Django 5.2.20 with DRF 3.18.3: nested `include()`, `DefaultRouter`, `SimpleRouter(use_regex_path=False)`, and `re_path()` all matched (Appendix B). If a future Django release changes how it builds the route string, §7.5's rule 6 fails on the first journey run, so a mismatch can't go unnoticed.
 
 The command needs settings, but not a database, so the map-check job runs it with placeholder secrets.
 
@@ -572,7 +623,7 @@ The command needs settings, but not a database, so the map-check job runs it wit
 | `baseline` | Run once. Writes `pending.yaml` from the inventory and `paths.json`, minus whatever the ignore list and the map already cover. |
 | `index` | Regenerates `features/README.md`, grouped by owner, with sub-feature counts and CUJ tiers. With `--check`, it fails if the file is out of date. |
 | `check` | The static gate (§6.3). |
-| `check-run` | The run gate, after the journeys (§7.4). |
+| `check-run` | The run gate, after the journeys (§7.5). |
 | `report` | The CUJ catalogue (§10.2). |
 | `slo-check`, `slo-queries` | §10.5. |
 
@@ -621,16 +672,16 @@ Each rule's failure message names the problem and the fix:
 2. **IDs are unique** across all journeys and sub-features. Each sub-feature ID starts with its journey's ID. Each journey has at least one `happy` sub-feature and at least one `failure` or `permission` sub-feature.
 3. **Every endpoint in the inventory is in exactly one state:** mapped (in some journey's `entry_points.api` or `depends_on`), ignored (it matches `ignore.yaml`), or pending (it is in `pending.yaml`). Several journeys may share a mapped endpoint.
 4. **Every route in `paths.json` is accounted for** in the same way, through `entry_points.ui`, the ignore list, or the pending list.
-5. **No dead references.** Every endpoint ID and route the map mentions exists in the inventory or in `paths.json`.
-6. **Pending only shrinks.** Every entry in `pending.yaml` must also be in the base branch's copy (`git show <base>:verification/pending.yaml`), and no entry may be stale or already mapped.
+5. **No dead references.** Every endpoint ID and route the map mentions exists in the inventory or in `paths.json`, and every `ignore.yaml` entry matches at least one of them.
+6. **Pending only shrinks.** Every entry in `pending.yaml` must also be in the base branch's copy (`git show <base>:verification/pending.yaml`), and no entry may be stale or already mapped. Only the pull request that commits the baseline finds no copy on its base. From then on the file must exist, and deleting it fails the check, so nobody can delete it in one pull request and write a longer one in the next.
 7. **`features/README.md` is current.**
-8. **Tests match the map exactly** (§7.4). `npx playwright test --list --reporter=json` lists every test with its tags, without running anything. Every sub-feature needs at least one test tagged `@<sub-feature-id>`. Every test in the `journeys` project carries exactly one `@journey:<id>` tag and one sub-feature tag of that journey.
+8. **Tests match the map exactly** (§7.4). This rule runs only when `check` is given `--tests` (§6.5 step 5). `npx playwright test --list --reporter=json` lists every test with its tags, without running anything. Every sub-feature needs at least one test tagged `@<sub-feature-id>`. Every test in the `journeys` project carries exactly one `@journey:<id>` tag and one sub-feature tag of that journey.
 
 Here is the kind of message rule 3 prints. Write messages like this one: they say what to change, not only what is wrong:
 
 ```text
 ✗ New API surface is not on the map:
-    POST api/projects/<int:project_id>/archive/   (name: project-archive, view: projects.views.ProjectViewSet)
+    POST api/projects/<str:pk>/archive/   (name: project-archive, view: projects.views.ProjectViewSet)
   Fix: add it to entry_points.api or depends_on in the journey it belongs to (verification/features/*.md).
        If no user or client ever reaches it, add it to verification/ignore.yaml with a reason.
        Do not add it to pending.yaml: pending only shrinks.
@@ -695,7 +746,7 @@ The workflow uses GitHub Actions syntax. Gitea Actions and Forgejo Actions read 
 2. Run the inventory and read it. It is often the first complete list of the API anyone on the team has seen. Write `ignore.yaml` with a reason for each entry.
 3. Write the first journey file by hand, without tests yet. Sign-in is a good first choice.
 4. Run `feature-map baseline` once and commit the resulting `pending.yaml`.
-5. Add the map-check job. At this step, rule 8 only applies to journeys that have tests. Turn it on for all of them in §7.
+5. Add the map-check job. Playwright only arrives in Milestone 3, so leave out the three parts that need it: the `tsc -p journeys` line, the `playwright test --list` line, and the `--tests` argument. Without `--tests`, `check` skips rule 8. §7.6 puts all three back.
 
 ### 6.6 Done when
 
@@ -769,11 +820,12 @@ The checks ignore tests in the `setup` project. Add `.auth/` and `artifacts/` to
 
 ```ts
 // verification/journeys/support/fixtures.ts
-import { test as base, expect } from '@playwright/test';
+import { test as base, expect, type APIResponse, type TestInfo } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 
 export type Readback = { model: string; where: Record<string, string> };
-type Observed = { api: string[]; ui: string[] };
+type Observed = { api: string[]; direct: string[]; ui: string[] };
+type ApiCall = (method: string, path: string, data?: unknown) => Promise<APIResponse>;
 
 const compose = ['compose', '-p', process.env.VERIFY_PROJECT ?? 'verify-local', '-f', 'compose.verify.yaml'];
 
@@ -784,16 +836,24 @@ export function readback({ model, where }: Readback): unknown[] {
   return JSON.parse(out) as unknown[];
 }
 
-export const test = base.extend<{ observed: Observed; proof: (name: string, rb?: Readback) => Promise<unknown[]> }>({
+// A name no other test, retry, or earlier run has used. testInfo.testId alone repeats on
+// every run, and the stack keeps its rows between runs. No assertion depends on the time.
+export function uniqueName(testInfo: TestInfo, label: string): string {
+  return `${label} ${testInfo.testId}-${testInfo.retry}-${Date.now()}`;
+}
+
+function endpointId(method: string, url: string, status: number, xRoute: string | undefined): string {
+  return xRoute ?? `UNRESOLVED ${method} ${new URL(url).pathname} -> ${status}`;
+}
+
+export const test = base.extend<{ observed: Observed; api: ApiCall; proof: (name: string, rb?: Readback) => Promise<unknown[]> }>({
   observed: [async ({ page, baseURL }, use, testInfo) => {
-    const observed: Observed = { api: [], ui: [] };
+    const observed: Observed = { api: [], direct: [], ui: [] };
     const apiPrefix = new URL('/api/', baseURL!).href;
     page.on('response', (response) => {
       const route = response.headers()['x-route'];
-      if (route) observed.api.push(route);
-      else if (response.url().startsWith(apiPrefix)) {
-        const path = new URL(response.url()).pathname;
-        observed.api.push(`UNRESOLVED ${response.request().method()} ${path} -> ${response.status()}`);
+      if (route || response.url().startsWith(apiPrefix)) {
+        observed.api.push(endpointId(response.request().method(), response.url(), response.status(), route));
       }
     });
     page.on('framenavigated', (frame) => {
@@ -802,6 +862,17 @@ export const test = base.extend<{ observed: Observed; proof: (name: string, rb?:
     await use(observed);
     await testInfo.attach('observed.json', { body: JSON.stringify(observed, null, 2), contentType: 'application/json' });
   }, { auto: true }],
+
+  // Calls the API the way a client does, with the signed-in user's session.
+  api: async ({ request, observed }, use) => {
+    await use(async (method, path, data) => {
+      const { cookies } = await request.storageState();
+      const csrf = cookies.find((cookie) => cookie.name === 'csrftoken')?.value;
+      const response = await request.fetch(path, { method, data, headers: csrf ? { 'X-CSRFToken': csrf } : {} });
+      observed.direct.push(endpointId(method, response.url(), response.status(), response.headers()['x-route']));
+      return response;
+    });
+  },
 
   proof: async ({ page }, use, testInfo) => {
     await use(async (name, rb) => {
@@ -823,20 +894,21 @@ Why each part matters:
 - **`X-Route` comes from Django itself,** so the IDs in `observed.json` are the same strings as the inventory's. Nothing has to translate between them. Playwright reads headers at the network layer, so a split-origin app doesn't need CORS to expose the header.
 - **`framenavigated` fires on client-side navigation.** That includes React Router's `pushState` page changes, so `observed.ui` records every page the journey visited (Appendix B).
 - **`UNRESOLVED` marks a request that Django didn't match to a URL pattern:** a 404, or a redirect added by `APPEND_SLASH`. The run gate fails on it, because it usually means the frontend calls a URL that doesn't exist.
-- **API-only sub-features** call the API without a page, so they use Playwright's `request` fixture. Authenticate the way your API clients do. Record the response's `X-Route` header in `observed.api` with a three-line helper that does what the `response` handler above does.
+- **`api` calls an endpoint directly, the way a client does.** It uses Playwright's `request` fixture, which carries the cookies from the test's `storageState`, and sends the CSRF header that Django's session authentication requires. Its calls go into `observed.direct`, which is how `check-run` knows that an API entry point was driven directly (§7.5 rule 7). If your API clients use tokens instead, authenticate the way they do.
+- **`proof` snapshots the page's `main` landmark,** so every page needs one `<main>` element. Adding it where it's missing fixes an accessibility gap as well.
 
 ### 7.4 A journey spec
 
 ```ts
 // verification/journeys/create-task.spec.ts
-import { test, expect } from './support/fixtures';
+import { test, expect, readback, uniqueName } from './support/fixtures';
 
 test.describe('create-task', { tag: '@journey:create-task' }, () => {
   test.describe('as a project member', () => {
-    test.use({ storageState: '.auth/alice.json' });
+    test.use({ storageState: '.auth/bob.json' });
 
     test('a member creates a task from the task list', { tag: '@create-task-happy' }, async ({ page, proof }, testInfo) => {
-      const title = `Water the plants ${testInfo.testId}`;   // unique per test; the seed is never changed
+      const title = uniqueName(testInfo, 'Water the plants');
       await page.goto('/projects');
       await page.getByRole('link', { name: 'Seed project' }).click();
       await page.getByRole('button', { name: 'New task' }).click();
@@ -845,56 +917,68 @@ test.describe('create-task', { tag: '@journey:create-task' }, () => {
       await expect(page.getByRole('listitem').filter({ hasText: title })).toBeVisible();
       const rows = await proof('created', { model: 'tasks.Task', where: { title } });
       expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ fields: { status: 'open', assignee: null } });
     });
 
-    test('an empty title is refused and nothing is stored', { tag: '@create-task-empty-title' }, async ({ page, proof }) => {
+    test('a blank title is refused and nothing is stored', { tag: '@create-task-empty-title' }, async ({ page, proof }) => {
       await page.goto('/projects');
       await page.getByRole('link', { name: 'Seed project' }).click();
       await page.getByRole('button', { name: 'New task' }).click();
+      await page.getByLabel('Title').fill('   ');                       // only spaces counts as empty
       await page.getByRole('button', { name: 'Create task' }).click();
       await expect(page.getByText('Give the task a title')).toBeVisible();
-      await proof('refused');
+      const rows = await proof('refused', { model: 'tasks.Task', where: { title__regex: '^\\s*$' } });
+      expect(rows).toHaveLength(0);
     });
   });
 
   test.describe('as an outsider', () => {
     test.use({ storageState: '.auth/mallory.json' });
 
-    test('an outsider cannot reach the project', { tag: '@create-task-outsider-refused' }, async ({ page, proof }) => {
+    test('an outsider can neither see the project nor add a task to it', { tag: '@create-task-outsider-refused' }, async ({ page, api, proof }, testInfo) => {
       await page.goto('/projects');
+      await expect(page.getByText('You are not in any projects yet')).toBeVisible();   // the list has loaded
       await expect(page.getByRole('link', { name: 'Seed project' })).toHaveCount(0);
-      await proof('not-listed');
+      const [project] = readback({ model: 'projects.Project', where: { name: 'Seed project' } }) as { pk: number }[];
+      const title = uniqueName(testInfo, 'Outsider task');
+      const response = await api('POST', `/api/projects/${project.pk}/tasks/`, { title });
+      expect(response.status()).toBe(404);   // hidden, not merely forbidden; a missing CSRF token would also give 403
+      const rows = await proof('refused', { model: 'tasks.Task', where: { title } });
+      expect(rows).toHaveLength(0);
     });
   });
 });
 ```
 
-The `empty-title` sub-feature has `changes_data: false`, so its proof is the screen and its ARIA snapshot. If you want to prove that nothing was stored, read back the rows the test could have created, as the happy test does, and assert that there are none.
+The two refusals pass a read-back even though their sub-features have `changes_data: false`. That is how a test proves the "nothing is stored" half of its `proves` sentence. `--where` hands its lookups straight to Django's `filter()`, so `title__regex` finds a blank title whatever was typed. The outsider test reads the seed project's ID back instead of guessing it: reading is allowed, and only the step being proved has to go the way a user goes.
 
 Rules for writing journey tests:
 
 - **Find elements the way a user does,** with `getByRole`, `getByLabel`, and `getByText`. Never use CSS classes or element positions. If an element has no accessible name, give it one in the app. That fixes an accessibility bug as well.
 - **Wait for what the user waits for,** using `expect(...)` assertions or `expect.poll(...)` for read-backs and email. Never use `waitForTimeout`.
-- **Create your own data and give it a unique name.** Never change seed data. Tests in the same run share one database, so this keeps them independent.
-- **Assert the outcome named in `proves`.** If a test can't assert it, the `proves` sentence is wrong, or the journey is.
+- **Create your own data and name it with `uniqueName`.** Never change seed data. Tests in the same run share one database, and the stack keeps its rows between runs, so a name has to differ across tests, retries, and runs.
+- **Wait for the page to load before asserting that something is absent.** `toHaveCount(0)` passes at once on a page that hasn't fetched its data yet. First wait for something that only appears after loading, such as an empty-state message.
+- **Assert the outcome named in `proves`, all of it.** If a test can't assert it, the `proves` sentence is wrong, or the journey is.
+- **Drive every API entry point directly.** At least one test calls each endpoint in `entry_points.api` with `api`, the way a client would. `check-run` enforces this (§7.5 rule 7).
 - **Never weaken a journey to make it pass.** If the app fails a journey, that is a finding. Record it in `## Gotchas` and open an issue.
 
-To draft a new test quickly, use `playwright-cli`. Run `playwright-cli open http://127.0.0.1:8080`, then `recording-start`, click through the journey, and run `recording-stop`. It prints the steps as Playwright code. Then rewrite the locators to use roles and labels, and add the assertions and proof.
+To draft a new test quickly, walk the journey with `taskboard` (§5.4). Each action prints its Playwright line, already written with roles and labels, and `snapshot` shows the names to assert on. Paste the lines into the spec, then add the assertions and proof. `playwright-cli` can also record a session as code (`recording-start`, `recording-stop`), but you then have to rewrite its locators to use roles and labels.
 
 ### 7.5 What `check-run` enforces
 
-`check-run` reads `artifacts/results.json`, including each test's `observed.json` and proof attachments, and checks:
+`check-run` reads `artifacts/results.json`, including each test's `observed.json` and proof attachments, together with the inventory of the running build and `paths.json`. It first rewrites each observed ID to its inventory form, so `GET healthz` becomes `* healthz` when the inventory lists that route only with `*` (§4.2). Then it checks:
 
 1. **Every sub-feature passed.** A flaky result counts as a failure.
 2. **Evidence exists.** Every test has at least one `proof-*.png` and one `proof-*.aria.yml`. Every test of a sub-feature with `changes_data: true` also has a `proof-*.readback.json`.
-3. **Observed calls equal declared calls.** For each journey, the endpoints its tests called must be exactly the endpoints in its `entry_points.api` and `depends_on`. There are two ways this fails:
+3. **Observed calls equal declared calls.** For each journey, the endpoints its tests called, from pages or through `api`, must be exactly the endpoints in its `entry_points.api` and `depends_on`. There are two ways this fails:
    - Called but not declared: "journey `create-task` called `GET api/projects/<int:project_id>/labels/`, which isn't in its `depends_on`."
    - Declared but never called: the file is stale, or a sub-feature is missing.
 4. **No `UNRESOLVED` calls.**
 5. **Entry pages were really visited.** Every `entry_points.ui` route of a journey appears in that journey's `observed.ui`, matched with `matchRoutes` against `paths.json`.
 6. **Every observed endpoint ID exists in the inventory.** This is the self-check that catches the inventory and Django ever disagreeing about route strings.
+7. **API entry points were called directly.** Every endpoint in a journey's `entry_points.api` appears in some test's `observed.direct`. A page that happens to call the endpoint doesn't show that clients can use it. This makes pstack's rule mechanical: a journey with several entry points is not proved by driving only the convenient one (§4.5).
 
-It writes a table of journeys and sub-features, with pass or fail for each, to the job summary.
+It writes a table of journeys and sub-features, with pass or fail for each, to the job summary and to its own output, because not every CI system displays a step summary.
 
 ### 7.6 The journeys job
 
@@ -923,13 +1007,20 @@ It writes a table of journeys and sub-features, with pass or fail for each, to t
         run: |
           npm run verify -- up
           npm run verify -- doctor
+          mkdir -p artifacts
+          npm run --silent verify -- inventory > artifacts/inventory.json
       - name: Run every journey
         working-directory: verification
         run: npx playwright test
       - name: Check what the journeys did
         if: ${{ !cancelled() }}
         working-directory: verification
-        run: node tools/dist/feature-map.js check-run --results artifacts/results.json --summary "$GITHUB_STEP_SUMMARY"
+        run: |
+          node tools/dist/feature-map.js check-run \
+            --results artifacts/results.json \
+            --inventory artifacts/inventory.json \
+            --routes ../frontend/src/routes/paths.json \
+            --summary "$GITHUB_STEP_SUMMARY"
       - name: Keep the stack logs
         if: failure()
         working-directory: verification
@@ -946,7 +1037,7 @@ It writes a table of journeys and sub-features, with pass or fail for each, to t
         run: npm run verify -- down
 ```
 
-Once this job passes, drop the exception from §6.5 step 5, so that rule 8 applies to every journey.
+Once this job passes, put back the three parts of map-check that §6.5 step 5 left out, so that rule 8 applies to every journey.
 
 ### 7.7 Reviewing the evidence
 
@@ -968,6 +1059,7 @@ To look at it, download the artifact and run `npx playwright show-report artifac
    - Make the task page fetch one more endpoint, and `check-run` names it as called but not declared.
    - Delete a test, and `check` names the sub-feature with no test.
    - Remove the `readback` from a `changes_data: true` test, and `check-run` names the missing evidence.
+   - Delete the outsider test's `api` call, and `check-run` names `POST api/projects/<int:project_id>/tasks/` as an API entry point that no test called directly. The weakened test still passes on its own, which is why the rule exists.
 3. Revert each break and everything passes again.
 
 **Value in CI:** reviewers look at what the change does, not only at its diff. A change that silently stops a page from calling an endpoint, or starts calling a new one, can't merge without updating the map.
@@ -1023,8 +1115,9 @@ Past about ten minutes, split the journeys across machines with `npx playwright 
 
 ### 9.1 Tools
 
-- **`playwright-cli` (0.1.25) for generic browser driving.** It keeps a named browser session (`-s=<name>`) open across commands. It takes page snapshots that agents can act on, clicks, fills, takes screenshots, records video and traces, lists network requests, and records actions as Playwright code. `playwright-cli install --skills` installs its agent skill for Claude Code and other agents. Pin the exact version: it is still below 1.0.
-- **The repository's `verify` CLI for everything specific to this app** (§5.3): `up`, `doctor`, `seed`, `readback`, `journey`, `logs`, and `down`, each with `--json`. The talk calls this building a CLI the agent reuses, "which cuts down on token usage" (10:39).
+- **The app's own `taskboard` CLI for driving the app** (§5.4): `sign-in`, `open`, `snapshot`, `aria-click`, `aria-fill`, `screenshot`, and `close`, each with `--json`. Its short reports are what the talk means by building a CLI the agent reuses, "which cuts down on token usage" (10:39).
+- **The repository's `verify` CLI for the stack** (§5.3): `up`, `doctor`, `seed`, `readback`, `inventory`, `journey`, `logs`, and `down`, each with `--json`.
+- **`playwright-cli` (0.1.25) for anything generic,** such as recording a session as code, mocking network responses, or pages outside the app. It keeps a named browser session (`-s=<name>`) open across commands. It takes page snapshots that agents can act on, clicks and fills by snapshot reference or by a Playwright locator such as `getByRole(...)`, takes screenshots, records video and traces, and lists network requests. `playwright-cli install --skills` installs its agent skill for Claude Code and other agents. Pin the exact version: it is still below 1.0.
 
 ### 9.2 The project skill
 
@@ -1033,7 +1126,7 @@ Write `.claude/skills/verify-taskboard/SKILL.md` for Claude Code, or the same fi
 - **Launch:** `npm run verify -- up` from `verification/`. Use your own `VERIFY_PROJECT` and `VERIFY_PORT`, and never drive a stack you didn't start.
 - **Doctor:** run it first, and again whenever anything looks wrong.
 - **Find the journeys:** read `verification/features/README.md`, then the journey files whose `entry_points` or `depends_on` mention the endpoints or pages you changed.
-- **Drive:** `npm run verify -- journey <id>` runs a journey's tests. Use `playwright-cli` to explore, and to reproduce something no test covers yet.
+- **Drive:** `npm run verify -- journey <id>` runs a journey's tests. Use `taskboard` to explore, and to reproduce something no test covers yet. Its calls name the endpoints, and the map says which journeys depend on them.
 - **Evidence:** link the `journey-evidence` artifact in the pull request description, and list the journeys you ran.
 - **Change the map with the code:** if `map-check` says new surface is unmapped, add it to the right journey, together with a sub-feature and a test. Never add it to `pending.yaml`.
 - **Clean up:** `npm run verify -- down`. Evidence in `artifacts/` stays.
@@ -1219,6 +1312,7 @@ With several endpoints, the queries sum over all of them. If you run Prometheus,
 | Evidence (`check-run` 2) | journeys | a test that proves nothing a person can inspect | call `proof`, with a read-back when data changes |
 | Observed equals declared (`check-run` 3, 4) | journeys | a journey's real dependencies drifted from its file; a call to a URL that doesn't exist | update `depends_on`, or fix the call |
 | Entry pages visited (`check-run` 5) | journeys | a declared entry point that no test uses | drive it, or remove it from the journey |
+| API entry points driven directly (`check-run` 7) | journeys | an API entry point that only a page ever called | add a test that calls it with `api` |
 | Inventory agrees with Django (`check-run` 6) | journeys | the inventory builds route strings differently from Django | fix `_join` in `feature_inventory` |
 | Exercised coverage (§8.2) | journeys | mapped surface that no test touches | add a sub-feature that reaches it |
 | SLO coverage (`slo-check`) | map-check | a CUJ whose SLO no longer covers what it depends on | add the endpoint to an objective, or exclude it with a reason |
@@ -1232,6 +1326,8 @@ With several endpoints, the queries sum over all of them. If you run Prometheus,
 - **Taking a shortcut through the back door.** Setting state directly or calling a test-only endpoint skips the path users take. Seeding preconditions is fine. The step being proved must go the way a user goes.
 - **Asserting only the last screen.** Prove the action, the resulting state, and, when data changed, what was stored.
 - **Changing seed data in a test.** Another test will depend on it. Create your own data and give it a unique name.
+- **Naming data after the test alone.** `testInfo.testId` is the same on every run, and the stack keeps its rows until `verify down`, so the second run finds two rows. Use `uniqueName`.
+- **Asserting that something is absent before the page has loaded.** The assertion passes at once and proves nothing.
 - **Loosening a journey until it passes.** A journey the app fails is a finding. Write it down and fix the app.
 - **Treating `ignore.yaml` as a dumping ground.** Each entry needs a reason someone else can check, and a reviewer from CODEOWNERS.
 - **Driving a shared development server.** The doctor exists to stop this. Run it first.
@@ -1264,7 +1360,7 @@ These are out of scope for this guide. Each builds on the map:
 
 ## Appendix B: Facts measured for this guide
 
-Each of these was run on 2026-12-06, not taken from documentation:
+Each of these was run on 2026-12-06, or on 2026-12-07 where the row says so, not taken from documentation:
 
 | Fact | How it was checked |
 | --- | --- |
@@ -1278,7 +1374,13 @@ Each of these was run on 2026-12-06, not taken from documentation:
 | Route objects keep `path`, `element`, `Component`, `lazy`, `children`, and `index` | `react-router` 8.5.3 type declarations |
 | OpenTelemetry sets `http.route` to `resolver_match.route`, on spans and on duration-metric attributes | `opentelemetry-instrumentation-django` 0.67b1 source |
 | Without `OTEL_SEMCONV_STABILITY_OPT_IN`, HTTP metrics use the old conventions, with the route in `http.target`. With `http`, they use `http.route` | `opentelemetry-instrumentation` 0.67b1, `_semconv.py` |
-| `playwright-cli` has sessions, snapshots, video, tracing, network listing, and action recording, and installs agent skills | `playwright-cli --help`, 0.1.25 |
+| `playwright-cli` has sessions, snapshots, video, tracing, network listing, and action recording, and installs agent skills. Its `click` and `fill` accept a snapshot reference or a Playwright locator such as `getByRole('button', { name: 'Submit' })` | `playwright-cli --help`, 0.1.25. The locator form was read on 2026-12-07 from `click --help` and the bundled skill file |
+| One headless Chromium can serve a CLI whose commands are separate processes. Started with a remote-debugging port, it outlives the command that started it. A later process attaches with `connectOverCDP` and finds the same page and cookies, clicks by `getByRole`, and reads each response's `X-Route` header. `browser.close()` after `connectOverCDP` only detaches, so the browser and page stay | 2026-12-07, Playwright 1.65.2 and its Chromium build 1255: two Node processes against a local server that set a session cookie and an `X-Route` header |
+| `testInfo.testId` is the same on every run of a test, so a name built from it alone collides with the previous run's rows | 2026-12-07, Playwright 1.65.2: the same test run twice printed the same ID |
+| `--grep` does not filter dependency projects, so `verify journey <id>` still runs the `setup` sign-ins | 2026-12-07, Playwright 1.65.2 |
+| `--reporter=json` on the command line writes to stdout, even when the config gives the JSON reporter an `outputFile` | 2026-12-07, Playwright 1.65.2: `artifacts/results.json` was not written |
+| The `request` fixture sends the cookies from `test.use({ storageState })` and resolves paths against `baseURL`, and `request.storageState()` returns the cookies that `api` reads the CSRF token from | 2026-12-07, Playwright 1.65.2, against a local server that echoed the request |
+| `docker compose ps`, `exec`, `logs`, and `down` run with `GIT_SHA` unset, despite `${GIT_SHA:?}` in the file, so the fixtures and `verify down` don't need to set it | 2026-12-07, Docker Compose 5.8.0 |
 
 ## Appendix C: Versions checked on 2026-12-06
 
@@ -1291,7 +1393,7 @@ Each of these was run on 2026-12-06, not taken from documentation:
 | Python | 3.14.10 | 3.15.2 (2026-10-09) | Django 5.2 LTS (5.2.20) declares Python 3.10 to 3.14. Django 6.1 supports 3.15 but is not an LTS release. 3.14 is supported until 2030-10. |
 | PostgreSQL (verify stack) | the same major version as production; 18.7 in the examples | 19.0 (2026-11-19) | The verify stack must behave like production, and a newer database in CI could hide or invent differences. 18 is supported until 2030-11-14. PostgreSQL has no LTS line. |
 | OpenTelemetry Django instrumentation | 0.67b1 | the same | The Python contrib instrumentations are published only as betas, with no stable line. The SDK and exporter they run on are stable (1.46.1). |
-| Playwright CLI | 0.1.25 | the same | Below 1.0, so pin it exactly and read its changelog before upgrading. Only agents use it; no gate depends on it. |
+| Playwright CLI | 0.1.25 | the same | Below 1.0, so pin it exactly and read its changelog before upgrading. No gate depends on it, and the app's own CLI (§5.4) covers everyday driving. |
 | Bombadil (later extension) | 0.8.1 | the same | Below 1.0. |
 
 ### All components
@@ -1300,7 +1402,7 @@ Each of these was run on 2026-12-06, not taken from documentation:
 | --- | --- | --- | --- |
 | Node.js | 26.14.0 | **LTS**, active until 2027-10-27, maintained until 2029-04-30 | Build, tools, and tests only. 24 is the previous LTS line. |
 | TypeScript | 7.0.2 | No LTS | `tsc` with `strict` on, for `tools/` and the type check of `journeys/` |
-| Playwright (`@playwright/test`) | 1.65.2 | No LTS | Install the browser with `npx playwright install --with-deps chromium` |
+| Playwright (`@playwright/test`) | 1.65.2 | No LTS | Install the browser with `npx playwright install --with-deps chromium`. The `taskboard` CLI uses the same version as a library |
 | `yaml` | 2.9.1 | — | Reads frontmatter |
 | `zod` | 4.6.7 | — | The journey schema |
 | `react-router` | the frontend's exact version; checked on 8.5.3 | — | Supplies `matchRoutes` to `check-run` |
@@ -1362,14 +1464,15 @@ side_effects: []
 ### D.2 A new spec
 
 ```ts
-import { test, expect } from './support/fixtures';
+import { test, expect, uniqueName } from './support/fixtures';
 
 test.describe('<journey-id>', { tag: '@journey:<journey-id>' }, () => {
   test.use({ storageState: '.auth/<user>.json' });
 
-  test('<what happens, in plain words>', { tag: '@<journey-id>-happy' }, async ({ page, proof }, testInfo) => {
-    // Act the way a user does: getByRole, getByLabel, getByText.
-    // Assert the outcome named in `proves`.
+  test('<what happens, in plain words>', { tag: '@<journey-id>-happy' }, async ({ page, api, proof }, testInfo) => {
+    // Name any data you create with uniqueName(testInfo, '<label>').
+    // Act the way a user does: getByRole, getByLabel, getByText. Call API entry points with api().
+    // Assert all of the outcome named in `proves`.
     // Call proof('<name>', { model, where }) at the end state; pass a read-back when data changes.
   });
 });
@@ -1390,7 +1493,7 @@ Work from `verification/`. Use your own VERIFY_PROJECT and VERIFY_PORT. Never dr
 1. **Launch:** `npm run verify -- up`
 2. **Doctor:** `npm run verify -- doctor --json`. Run it again after any surprise.
 3. **Find the journeys:** read `features/README.md`, then each journey whose `entry_points` or `depends_on` names an endpoint or page you changed.
-4. **Run them:** `npm run verify -- journey <id>`. Explore with `playwright-cli -s=$VERIFY_PROJECT` when no test covers the behavior yet.
+4. **Run them:** `npm run verify -- journey <id>`. When no test covers the behavior yet, explore with `taskboard` (`sign-in`, `snapshot`, `aria-click`, `aria-fill`, each with `--json` and `--show-header X-Route`).
 5. **When map-check reports unmapped surface:** add it to the right journey, with a sub-feature and a tagged test. Never add it to `pending.yaml`.
 6. **Evidence:** in the pull request description, list the journeys you ran and link the `journey-evidence` artifact.
 7. **Clean up:** `npm run verify -- down`. Evidence in `artifacts/` stays.
