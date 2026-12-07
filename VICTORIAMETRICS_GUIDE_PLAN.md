@@ -2,13 +2,13 @@
 
 > **First-release scope (2026-12-06):** [VictoriaMetrics Remote Lab](VICTORIAMETRICS_REMOTE_LAB_PLAN.md) is the current plan for an iximiuz launch with Demonstration and Guided mode only. This document remains the broader design reference; its Solo mode, eight-scenario MVP, and operator tracks are deferred. A separate later incident project will own realistic remediation.
 
-**Status:** planning draft, 2026-11-24. This guide copies the approach of `~/projects/ELK-guide` and applies it to VictoriaMetrics. It covers the same three modes, the same goal-graph engine, coaching inside the real UI, randomized runs from a seeded key, and the same iximiuz rootfs publishing. It also builds in what the ELK guide's history taught. Items marked **Spike** are facts to confirm in the first days of the build. Each has a fallback, so no milestone waits on one.
+**Status:** planning draft, 2026-11-24. This guide copies the approach of `~/projects/kibana-guide` and applies it to VictoriaMetrics. It covers the same three modes, the same goal-graph engine, coaching inside the real UI, randomized runs from a seeded key, and the same iximiuz rootfs publishing. It also builds in what the Kibana guide's history taught. Items marked **Spike** are facts to confirm in the first days of the build. Each has a fallback, so no milestone waits on one.
 
 Revised the same day after review:
 
 - The MVP is eight scenarios that flex one pattern, including the classic series-count explosion.
 - The Free play card is gone.
-- A finished run stays open for exploring, as in the ELK guide.
+- A finished run stays open for exploring, as in the Kibana guide.
 - The repository name and cross-session progress are deferred.
 
 A learner opens the lab, picks a scenario and a mode, and lands in **vmui**, the web UI that ships inside VictoriaMetrics. A coach runs inside that page. In **Demonstration** mode it works the incident while the learner watches. In **Guided** mode the learner works it with highlights and a hint ladder. In **Solo** mode the learner gets only the brief and is scored at the end. Later tracks add operator work that people do in production: fixing a scrape config, taming cardinality, and writing an alert. Each of these happens on a real vmagent and vmalert, and the lab grades it from system state.
@@ -19,29 +19,29 @@ A learner opens the lab, picks a scenario and a mode, and lands in **vmui**, the
 
 Settled, and not to be reopened without a reason from a spike or a tester run:
 
-- **Same product shape as the ELK guide.** One playbook per scenario and three assistance modes over one goal graph. A mode changes who acts, when help appears, and when validation is shown. It never swaps in easier data. The third mode is called **Solo** (the ELK code says `challenge`).
-- **The MVP is eight scenarios that flex one investigation pattern.** Each runs in all three modes and randomizes on every run (§3). All eight run in vmui and extend one playbook template. Seven stay on the Query page. The eighth, *The series count exploded*, adds vmui's cardinality explorer. That is close to where the ELK guide's MVP ended up: seven Discover packs on `discover.json`. The first pack, *Which service is failing?*, proves the loop. The others are mostly scenario data on the same engine. Other surfaces wait until the MVP is done (§4).
+- **Same product shape as the Kibana guide.** One playbook per scenario and three assistance modes over one goal graph. A mode changes who acts, when help appears, and when validation is shown. It never swaps in easier data. The third mode is called **Solo** (the ELK code says `challenge`).
+- **The MVP is eight scenarios that flex one investigation pattern.** Each runs in all three modes and randomizes on every run (§3). All eight run in vmui and extend one playbook template. Seven stay on the Query page. The eighth, *The series count exploded*, adds vmui's cardinality explorer. That is close to where the Kibana guide's MVP ended up: seven Discover packs on `discover.json`. The first pack, *Which service is failing?*, proves the loop. The others are mostly scenario data on the same engine. Other surfaces wait until the MVP is done (§4).
 - **vmui is the learner's surface.** It is VictoriaMetrics' own UI, and it already holds the query explorer, metrics explorer, cardinality explorer, top queries, query tracing, the relabel debugger, a dashboards tab, and the alerting tab (proxied from vmalert). Grafana is deferred and has a stated trigger (§4.6).
-- **Open-source features only.** This mirrors the ELK guide's "Basic tier only" rule. No scenario uses Enterprise features: downsampling, multiple retentions, vmalert multitenancy (`-clusterMode`), vmbackupmanager, vmgateway, anomaly detection, or the Enterprise vmui debuggers (§4.5).
+- **Open-source features only.** This mirrors the Kibana guide's "Basic tier only" rule. No scenario uses Enterprise features: downsampling, multiple retentions, vmalert multitenancy (`-clusterMode`), vmbackupmanager, vmgateway, anomaly detection, or the Enterprise vmui debuggers (§4.5).
 - **Single-node VictoriaMetrics plus vmagent, vmalert, and Alertmanager**, not the cluster version. Each run gets its own small **run stack** of containers, which isolates it the way Kibana Spaces did (§5.2).
-- **One active run per playground.** A playground serves one learner, and a run is ready in seconds, so the ELK guide's prepared runs and concurrent runs aren't needed.
-- **A finished run stays open for exploring, as in the ELK guide.** After any mode completes, the learner chooses **Keep exploring**, or closes the investigation and returns to the launcher. The run stays up until a deadline shown as a clock time, 10 minutes by default (§2.6). There is no separate Free play card.
+- **One active run per playground.** A playground serves one learner, and a run is ready in seconds, so the Kibana guide's prepared runs and concurrent runs aren't needed.
+- **A finished run stays open for exploring, as in the Kibana guide.** After any mode completes, the learner chooses **Keep exploring**, or closes the investigation and returns to the launcher. The run stays up until a deadline shown as a clock time, 10 minutes by default (§2.6). There is no separate Free play card.
 - **A deterministic world model.** One Go function of (seed, time) produces the run's metrics. It backfills hours of history through `/api/v1/import`, then serves the same series live for vmagent to scrape. History and live data meet without a seam, and validators know the truth (§5.3).
 - **The gateway taps the learner's queries.** Every query vmui sends passes through the lab gateway, which records the exact MetricsQL, time range, and result. Progress is judged from those queries and from system state. The DOM is used only for presentation and for actions the coach demonstrates (§5.4).
 - **The real MetricsQL parser judges queries.** The learning service is written in Go, so it can import `github.com/VictoriaMetrics/metricsql` at the version VictoriaMetrics pins. It diagnoses learner queries with the same parser the server uses (§3.4).
 - **Lab services are in Go. The coach, launcher, and config editor are TypeScript**, compiled at build time with Node kept in the build stage only and the output embedded with `go:embed`. Browser tests use Playwright in TypeScript.
 - **Learners write controls in the operator tracks:** relabel rules, alert rules, recording rules, and stream aggregation configs. vmalert's own replay mode grades a learner-written alert rule against the run's history (§5.8).
-- **Deploy to iximiuz early.** The ELK guide added its playground near the end. Here the playground ships with the first working coach loop (milestone M3) and stays in the test loop from then on.
-- **One playground, Docker base, sized at 2 vCPU / 4 GiB** (Spike to confirm). The ELK guide needs 4 vCPU / 10 GiB (§7).
+- **Deploy to iximiuz early.** The Kibana guide added its playground near the end. Here the playground ships with the first working coach loop (milestone M3) and stays in the test loop from then on.
+- **One playground, Docker base, sized at 2 vCPU / 4 GiB** (Spike to confirm). The Kibana guide needs 4 vCPU / 10 GiB (§7).
 - **Versions:** the newest LTS line wherever one exists and can be used, and otherwise the latest stable release. VictoriaMetrics is the exception: its LTS lines ship only as Enterprise builds, so the lab pins open-source **v1.157.0** (§12).
 
 ---
 
-## 1. What carries over from the ELK guide, and what changes
+## 1. What carries over from the Kibana guide, and what changes
 
 ### 1.1 Mapping
 
-| ELK guide | VM guide | Why it changes |
+| Kibana guide | VM guide | Why it changes |
 | --- | --- | --- |
 | Kibana 9.5.2, pinned | VictoriaMetrics v1.157.0 vmui, pinned | Same rule: pin the UI the selectors depend on |
 | nginx gateway with `sub_filter` script injection | Go gateway that injects the coach, taps queries, enforces a per-scenario API allowlist, and routes to the run stack | Routing per session and tapping queries go beyond static nginx |
@@ -76,10 +76,10 @@ These ELK artifacts carry the hard-won decisions. Port their behavior and format
 - **iximiuz scripts:** `iximiuz/{manifest.yaml, Dockerfile, start-lab.sh, versions.sh, build-rootfs-image.sh, publish-rootfs-image.sh}`, with names changed and the fixes from §7.
 - **Orphan reclaim** (`build-all.sh`): the controller removes containers and networks labelled `vmguide.run` that no live run owns.
 
-### 1.3 Lessons from the ELK guide's history
+### 1.3 Lessons from the Kibana guide's history
 
 1. **One pattern first** (the 2026-09-09 scope reset, then `NEXT_STEPS_INTERMEDIATE_PLAN.md` Part 2). The ELK MVP became one surface and one pattern. Seven randomized scenarios flex that pattern, so Guided and Solo can't be solved from memory. Here, build the first pack's loop until it feels good, then add the rest as scenario data. Don't fork any pack away from the generic engine.
-2. **Measure before optimizing.** Cold-boot work in the ELK guide took several plans. Set time budgets here (§5.9) and measure them on the playground from M3.
+2. **Measure before optimizing.** Cold-boot work in the Kibana guide took several plans. Set time budgets here (§5.9) and measure them on the playground from M3.
 3. **Don't give answers away** (commit `0366dd3`, "reduce the UI providing answers beforehand"). Narration must not name run values before the goal that reveals them. A wording test enforces this.
 4. **Use as few clicks as possible to start** (ELK `notes.txt`). A learner clicks the scenario card, then the mode, and is investigating within 10 s.
 5. **Keep images slim** (commit `e8f9e06` removed curl). Go static binaries on distroless images, and no helper images.
@@ -95,9 +95,9 @@ Engineers who are new to VictoriaMetrics and maybe new to metrics, and who will 
 
 ### 2.2 The first two minutes
 
-1. The iximiuz playground opens on its **Terminal** tab. The **Lab** tab opens in its own browser window (`target: window`, as in the ELK guide).
+1. The iximiuz playground opens on its **Terminal** tab. The **Lab** tab opens in its own browser window (`target: window`, as in the Kibana guide).
 2. The launcher shows the MVP's eight scenario cards in their suggested order. After the MVP, it shows one row per track. Each card shows a title, a one-line brief, an estimated time, a difficulty, and three mode buttons. The suggested next step is highlighted (§2.4).
-3. The learner clicks a mode button. The card shows the scenario key (three words, editable, as in the ELK guide) and a short progress bar. The same tab then navigates to vmui.
+3. The learner clicks a mode button. The card shows the scenario key (three words, editable, as in the Kibana guide) and a short progress bar. The same tab then navigates to vmui.
 4. The incident briefing appears: a page from vmalert, a support ticket, or a teammate's chat message. The origin and age vary with the key, and times are shown in the learner's local clock. It advances after 30 s or on **Begin**.
 5. The coach panel docks on the left with the objective, progress, and **Hint** (or **Advance** in Demonstration). **Stop** is always visible.
 
@@ -111,7 +111,7 @@ The ELK contract stays the same:
 | Guided | The learner | The next outcome is highlighted, plus a hint ladder, drift notes, **Fix my query**, and check-ins | Each goal is validated as it happens. The debrief counts steps done without help, hints, and **Show me** uses |
 | Solo | The learner | The brief only. Hints are on demand, and their effect on the score is shown | Silent observation. Scored on correctness, evidence, coverage, relevance, and efficiency, with a debrief and replay options |
 
-The hint ladder follows the ELK guide's five rungs, adapted to MetricsQL:
+The hint ladder follows the Kibana guide's five rungs, adapted to MetricsQL:
 
 1. Restate the objective.
 2. Name the surface or control.
@@ -144,11 +144,11 @@ These are adapted from ELK `PLAN.md` §8:
 
 ### 2.6 When a mode is complete
 
-This works as it does in the ELK guide (`kibana-coach/src/ui/coach-panel.js` and `debrief.js`):
+This works as it does in the Kibana guide (`kibana-coach/src/ui/coach-panel.js` and `debrief.js`):
 
 - **Two ways on.** When a mode completes, the coach shows **Finished** with that mode's recap: the demonstration summary, the guided debrief, or the Solo score and debrief. It then offers two choices, which the debrief repeats: **Keep exploring**, or **Close investigation & return to main menu**.
 - **Keep exploring.** The coach folds to its header and docks in the lower-left corner. Nothing is automated any more, and **Stop** is hidden. On the same run, the learner can keep querying, open any vmui page, and keep editing config in operator scenarios. **Review feedback** reopens the recap, and the unfolded card closes the exploration.
-- **The deadline.** The run stays up until a deadline, shown as a clock time ("It stays open until 15:06"). The deadline is `COMPLETED_RETENTION_SECONDS` after completion, 600 s by default, as in the ELK guide. Then the controller removes the run stack. The card says the investigation has closed and its data is gone, and leads back to the main menu. Review feedback still works, because the learning service keeps the debrief, not the run.
+- **The deadline.** The run stays up until a deadline, shown as a clock time ("It stays open until 15:06"). The deadline is `COMPLETED_RETENTION_SECONDS` after completion, 600 s by default, as in the Kibana guide. Then the controller removes the run stack. The card says the investigation has closed and its data is gone, and leads back to the main menu. Review feedback still works, because the learning service keeps the debrief, not the run.
 - **One active run.** A playground has one active run, so starting another scenario from the launcher ends an exploration early. The launcher says so in one line before it starts.
 - Nothing done while exploring is scored.
 
@@ -163,7 +163,7 @@ The MVP is eight scenarios. All of them:
 - share the world model (§5.3);
 - randomize every run from the key.
 
-The ELK guide's MVP ended up in the same place: seven Discover packs on `discover.json`, so Guided and Solo can't be solved from memory of one or two. The launcher lists only packs marked `"mvp": true`, as the ELK guide filters on `track: "mvp"`. The MVP is done when all eight meet the ELK guide's per-scenario definition of done (§9, M4).
+The Kibana guide's MVP ended up in the same place: seven Discover packs on `discover.json`, so Guided and Solo can't be solved from memory of one or two. The launcher lists only packs marked `"mvp": true`, as the Kibana guide filters on `track: "mvp"`. The MVP is done when all eight meet the Kibana guide's per-scenario definition of done (§9, M4).
 
 ### 3.1 The shared pattern
 
@@ -177,7 +177,7 @@ The ELK guide's MVP ended up in the same place: seven Discover packs on `discove
 | `confirm` | Shown that the change is new and belongs to the suspect, by a ratio or a comparison with the past or with peers |
 | `submit` | The answer, with cited queries |
 
-Scenarios insert, override, or drop goals with the ELK `goal_inserts` and `goal_overrides` mechanism. One lesson runs through all eight. It restates the ELK guide's "busiest isn't broken" for metrics: **look for what changed, compared with its own past and with its peers, not for what is biggest.** Every scenario has a decoy that is big but steady.
+Scenarios insert, override, or drop goals with the ELK `goal_inserts` and `goal_overrides` mechanism. One lesson runs through all eight. It restates the Kibana guide's "busiest isn't broken" for metrics: **look for what changed, compared with its own past and with its peers, not for what is biggest.** Every scenario has a decoy that is big but steady.
 
 ### 3.2 The eight scenarios
 
@@ -303,7 +303,7 @@ The pack's goals, using the shared template's names, and the routes each one acc
 | `confirm` | Shown that the change is new and is the culprit's, using a ratio or a comparison with before | An error-ratio query, `offset`, or isolating the culprit series and reading the step |
 | `submit` | Finding, scope, start time, conclusion, and cited queries | The answer form in the coach panel |
 
-**Here the decoy is the busiest service.** In a typical run it has the most 5xx errors in absolute numbers, because its error ratio is steady and its traffic is high. The culprit has fewer errors, but they start at a clear step. The `break_down` goal's demonstration narration makes this point. The `confirm` goal makes the learner prove it with a ratio. This parallels the ELK guide's "busiest value first, then look past it" arc in `http-error-regression`.
+**Here the decoy is the busiest service.** In a typical run it has the most 5xx errors in absolute numbers, because its error ratio is steady and its traffic is high. The culprit has fewer errors, but they start at a clear step. The `break_down` goal's demonstration narration makes this point. The `confirm` goal makes the learner prove it with a ratio. This parallels the Kibana guide's "busiest value first, then look past it" arc in `http-error-regression`.
 
 #### What randomizes, and what stays fixed
 
@@ -322,7 +322,7 @@ The pack's goals, using the shared template's names, and the routes each one acc
 - a difficulty band, which keeps the step visible at vmui's default step and against the decoy;
 - the metric families (§5.3).
 
-The key-to-seed mechanism is the ELK guide's. The same key reproduces the run, and a new key gives fresh values. Two keys must need different queries and lead to different answers. The live matrix checks this (§11).
+The key-to-seed mechanism is the Kibana guide's. The same key reproduces the run, and a new key gives fresh values. Two keys must need different queries and lead to different answers. The live matrix checks this (§11).
 
 ### 3.4 Answer and scoring
 
@@ -364,7 +364,7 @@ The learning service parses every tapped query with `metricsql` and runs **diagn
 | Average of a quantile | `avg` over `histogram_quantile` results from several series | "Averaging p99s doesn't give a p99. Sum the buckets first, then take the quantile." |
 | `rate()` on a gauge | A rollup meant for counters over a metric the world's catalog types as a gauge | "`process_start_time_seconds` is a time, not a counter. Use `changes()` to count how often it moved." |
 
-Dead ends (an empty result, a window that misses the incident, or the signal filtered out) are explained at once, as in the ELK guide. Wandering off is recorded silently.
+Dead ends (an empty result, a window that misses the incident, or the signal filtered out) are explained at once, as in the Kibana guide. Wandering off is recorded silently.
 
 ---
 
@@ -432,7 +432,7 @@ The VictoriaMetrics Enterprise page lists these as Enterprise-only, and no scena
 - reading rules from object storage;
 - the Enterprise vmui pages *Retention filters debug* and *Downsampling filters debug*.
 
-Stream aggregation, relabeling, vmalert replay, and the cluster version's tenants are not on that list. A capability check, like the ELK guide's `required_capabilities`, refuses any pack that declares an Enterprise capability.
+Stream aggregation, relabeling, vmalert replay, and the cluster version's tenants are not on that list. A capability check, like the Kibana guide's `required_capabilities`, refuses any pack that declares an Enterprise capability.
 
 ### 4.6 Deferred surfaces and their triggers
 
@@ -487,7 +487,7 @@ Every container is labelled `vmguide.run=<id>`. Config files are bind-mounted fr
 
 - **Memory limits.** Each VictoriaMetrics container gets `--memory=768m` and `-memory.allowedBytes=512MiB`. Without these, every instance sizes its caches from host RAM.
 - **Host ports.** Only the active run publishes its standard ports on `127.0.0.1`. Then `curl -X POST localhost:8429/-/reload` works in the terminal as it would in production.
-- **Ending a run** stops and removes the stack and its directory. On start, the controller reclaims leftovers labelled with runs it doesn't know, as `build-all.sh` does in the ELK guide.
+- **Ending a run** stops and removes the stack and its directory. On start, the controller reclaims leftovers labelled with runs it doesn't know, as `build-all.sh` does in the Kibana guide.
 - **Grading stacks.** vmalert replay grading (§5.8) starts a throwaway VictoriaMetrics and vmalert on the run network, with no host ports, and removes them afterwards.
 
 *Why per-run containers rather than resetting long-lived ones:* every component holds state. That includes VictoriaMetrics storage and caches, vmalert alert state, Alertmanager silences, stream-aggregation state, and edited configs. Destroying and recreating the stack resets all of it the same way. It also reuses the machinery the grading stacks need anyway. Startup cost is the Spike S5.
@@ -544,7 +544,7 @@ One Go reverse proxy on `:8080`, the only port the playground exposes. Under tha
 | `/config/` | gateway (embedded TypeScript) | The config editor (§5.7) |
 | `/coach/` | gateway | Coach assets, `runtime.json`, and the WebSocket proxied to learning-svc with an Origin check |
 
-**Routing.** A session cookie (`HttpOnly`, `SameSite=Strict`) maps to the session's run. Requests from a tab whose run has ended get an "this session has ended" page linking to the launcher, as in the ELK guide. With no session cookie, `/vmui/` and the API redirect to the launcher.
+**Routing.** A session cookie (`HttpOnly`, `SameSite=Strict`) maps to the session's run. Requests from a tab whose run has ended get an "this session has ended" page linking to the launcher, as in the Kibana guide. With no session cookie, `/vmui/` and the API redirect to the launcher.
 
 **The capability allowlist.** Each scenario declares which learner-reachable endpoints are open. The Read track gets the query, series, label, metadata, status, export, and raw-query endpoints. The operator tracks add the config editor and specific endpoints such as `/api/v1/import`, `/api/v1/admin/tsdb/delete_series`, `/internal/resetRollupResultCache`, and `/-/reload`. Everything else returns 403 with a plain-language reason. This keeps a beginner from breaking the lab by accident. It is not a security boundary, because the learner has a root terminal.
 
@@ -557,7 +557,7 @@ This is a Go port of the ELK learning service's responsibilities: sessions, the 
 - **Two observation sources** merged into one ordered action stream per session. Server-side taps give `query_executed`, `cardinality_explored`, `series_listed`, `rules_viewed`, `config_validated`, `config_applied`, and `relabel_debugged`. The coach in the browser gives `time_range_changed`, `page_opened`, `series_isolated` (a legend click), `view_switched` (graph, table, or JSON), `query_traced`, and `hint_requested` / `step_demonstrated`.
 - **The MetricsQL diagnostics** in §3.4.
 - **The validator library** in §5.8.
-- **Learning telemetry** stored as JSONL under the service's volume. It never goes into the learner's VictoriaMetrics, so it can't pollute the evidence. This matches the ELK guide keeping `tutorial-*` separate from `microservices-*`.
+- **Learning telemetry** stored as JSONL under the service's volume. It never goes into the learner's VictoriaMetrics, so it can't pollute the evidence. This matches the Kibana guide keeping `tutorial-*` separate from `microservices-*`.
 
 ### 5.6 The coach (TypeScript)
 
@@ -583,7 +583,7 @@ The config editor is a TypeScript page at `/config/`, built on CodeMirror 6 with
 - **Diff:** compares the file with the run's baseline.
 - **Revert:** restores the run's baseline.
 
-**The terminal is an equivalent route.** The same files are in `~/lab/current/config/`, and `curl -X POST localhost:8429/-/reload` works. Validators read system state, not the editor's history. So editing in vim and reloading by hand counts the same, in the way the ELK guide accepts both a KQL query and a filter pill. Demonstration mode uses the editor, because the coach can't act in the iximiuz terminal.
+**The terminal is an equivalent route.** The same files are in `~/lab/current/config/`, and `curl -X POST localhost:8429/-/reload` works. Validators read system state, not the editor's history. So editing in vim and reloading by hand counts the same, in the way the Kibana guide accepts both a KQL query and a filter pill. Demonstration mode uses the editor, because the coach can't act in the iximiuz terminal.
 
 ### 5.8 Validators
 
@@ -606,7 +606,7 @@ Validators are declared in scenario packs and parameterized with `${param.…}`.
 
 ### 5.9 The run lifecycle and time budgets
 
-The states are the ELK guide's: `CREATED → ACTIVATING → WARMING → READY → INVESTIGATING → COMPLETED`, with `FAILED` and `ABORTED`. Here, `ACTIVATING` creates the stack and `WARMING` runs backfill, the cache reset, the first live scrape, and the readiness predicates. After `COMPLETED`, the stack stays up for exploring until its deadline (§2.6), the learner closes it, or another run starts. Then the controller removes it. An `ABORTED` or `FAILED` run is removed at once.
+The states are the Kibana guide's: `CREATED → ACTIVATING → WARMING → READY → INVESTIGATING → COMPLETED`, with `FAILED` and `ABORTED`. Here, `ACTIVATING` creates the stack and `WARMING` runs backfill, the cache reset, the first live scrape, and the readiness predicates. After `COMPLETED`, the stack stays up for exploring until its deadline (§2.6), the learner closes it, or another run starts. Then the controller removes it. An `ABORTED` or `FAILED` run is removed at once.
 
 | Budget | Target | Measured at |
 | --- | --- | --- |
@@ -622,7 +622,7 @@ Readiness accounts for `-search.latencyOffset`, which defaults to 30 s. Live pre
 
 ## 6. Contracts: what's new in the v2 scenario schema
 
-Packs keep the ELK guide's layout, `learning/scenarios/<id>/{scenario.json, playbook.json, rubric.json}`, and its playbook templates (`learning/templates/playbooks/vmui-query.json` and `config-change.json`). New or changed fields:
+Packs keep the Kibana guide's layout, `learning/scenarios/<id>/{scenario.json, playbook.json, rubric.json}`, and its playbook templates (`learning/templates/playbooks/vmui-query.json` and `config-change.json`). New or changed fields:
 
 ```jsonc
 {
@@ -673,15 +673,15 @@ A preflight checks that, for every parameter choice, the readiness predicates ar
 
 ## 7. iximiuz deployment
 
-This mirrors `ELK-guide/iximiuz/`, with fixes from what the platform has taught since:
+This mirrors `kibana-guide/iximiuz/`, with fixes from what the platform has taught since:
 
 - **Manifest** (`iximiuz/manifest.yaml`):
   - `kind: playground`, `base: docker`, and one machine `docker-01` with users `root` and `laborant` (default);
   - `cpuCount: 2`, `ramSize: 4GiB`, and a 12 GiB root drive from `oci://ghcr.io/lpmi-13/vm-guide-rootfs:vN@sha256:…`;
   - tabs: **Terminal** (`kind: terminal`) first, then **Lab** (`kind: http-port`, `number: 8080`, `target: window`);
   - one `initTasks` entry that runs `start-lab.sh` as `laborant`;
-  - `accessControl` open to anyone, as in the ELK guide.
-- **The rootfs** (`iximiuz/Dockerfile`, `build-rootfs-image.sh`). It is built on the same `ghcr.io/iximiuz/labs/rootfs:ubuntu-docker-<release>` base as the ELK guide (`c36cb070` today, refreshed at build). It copies the tracked repository files and `images.tar` holding every lab and run-stack image. This is about 300 MB, against several GB for Elastic. Run `chmod -R go-w` on the sources before building, because a build machine's umask leaks into the image.
+  - `accessControl` open to anyone, as in the Kibana guide.
+- **The rootfs** (`iximiuz/Dockerfile`, `build-rootfs-image.sh`). It is built on the same `ghcr.io/iximiuz/labs/rootfs:ubuntu-docker-<release>` base as the Kibana guide (`c36cb070` today, refreshed at build). It copies the tracked repository files and `images.tar` holding every lab and run-stack image. This is about 300 MB, against several GB for Elastic. Run `chmod -R go-w` on the sources before building, because a build machine's umask leaks into the image.
 - **`start-lab.sh`** must be idempotent, because a failing init task retries every second, forever. It loads `images.tar` only if an image is missing, writes `.env`, runs `docker compose up --no-build -d --wait`, and lets the controller reclaim leftover runs.
 - **`publish-rootfs-image.sh`.** The ELK script increments `vN`, pushes, updates `versions.sh` and the manifest, and creates or updates the playground. This version also pins the pushed **digest** in the manifest, because the platform caches images by tag across factories. The first push of a new ghcr package is private, and the user must make it public by hand. Check it with `DOCKER_CONFIG=<empty dir> docker manifest inspect`. `labctl playground create` adds an ID to the name, so keep the manifest under version control. The user runs the publish step.
 - **Free-tier limits.** These are `maxPlayTime: 60m` and `maxIdleTime: 20m`, and reaching either destroys the session. Traffic to an exposed port did not count as activity in earlier measurements, but an open web terminal did. Hence the Terminal tab comes first and the Lab opens in its own window, so the playground page with its terminal stays open behind it (Spike S7). Keep every scenario's `estimated_minutes` at 20 or less. The launcher states the session limit in one line.
@@ -741,7 +741,7 @@ VM-guide/
 Each milestone ends with its tests green, on a laptop from M1 and on the playground from M3.
 
 - **M0: Spikes (§10).** Two to three days. Results go into `docs/spike-results.md`, with fallbacks taken where needed.
-- **M1: A world you can query.** This covers the contracts and schemas ported from the ELK guide, the world model, the run stack, backfill, readiness, and the truth. It also adds the first MVP pack, `which-service-is-failing`, with its parameters. There is no coach yet. **Exit:** for 50 seeds, all of these hold:
+- **M1: A world you can query.** This covers the contracts and schemas ported from the Kibana guide, the world model, the run stack, backfill, readiness, and the truth. It also adds the first MVP pack, `which-service-is-failing`, with its parameters. There is no coach yet. **Exit:** for 50 seeds, all of these hold:
   - the run reaches READY within budget;
   - the reference queries prove the truth;
   - the decoy's answer is graded wrong;
@@ -788,7 +788,7 @@ Each milestone ends with its tests green, on a laptop from M1 and on the playgro
 
 ## 11. Testing
 
-Cheapest first, as in the ELK guide's `LOCAL_TEST_PLAN.md`:
+Cheapest first, as in the Kibana guide's `LOCAL_TEST_PLAN.md`:
 
 - **No Docker (Go and TypeScript unit tests):**
   - pack and schema contracts; `materialize()` determinism (same key gives the same manifest, and a different key changes only allowed fields);
@@ -825,7 +825,7 @@ The newest LTS line where one exists and can be used, and otherwise the latest s
 | TypeScript | 7.0.2 | `strict` |
 | CodeMirror | `codemirror` 6.0.2, `@codemirror/lang-yaml` 6.1.3 | |
 | Playwright (tests only) | 1.65.1 | |
-| iximiuz rootfs base | `ubuntu-docker-c36cb070` | The ELK guide's release. Refresh at build time. |
+| iximiuz rootfs base | `ubuntu-docker-c36cb070` | The Kibana guide's release. Refresh at build time. |
 | Grafana and the VictoriaMetrics datasource (deferred) | 13.3.2 and 1.0.3 | Only if the Grafana trigger fires (§4.6). Grafana has no LTS line. |
 
 ---
@@ -835,7 +835,7 @@ The newest LTS line where one exists and can be used, and otherwise the latest s
 | Risk | Mitigation |
 | --- | --- |
 | vmui changes its DOM or hash state every two weeks | Pin the version, keep a selector registry per version, read state from the hash first, and require the compatibility audit before any bump |
-| The coach and vmui both handle the same keys (Enter runs a query) | Use the adapter's semantic commands only, never raw key replay, plus the reconnect tests ported from the ELK guide |
+| The coach and vmui both handle the same keys (Enter runs a query) | Use the adapter's semantic commands only, never raw key replay, plus the reconnect tests ported from the Kibana guide |
 | Backfilled history looks synthetic ("too smooth") | Noise, diurnal curves, per-instance skew, and plausible irrelevant blips. Tester feedback in M3 |
 | The learner breaks the run stack from the terminal (for example, deletes data) | Per-run isolation makes **Reset** a fresh stack from the same key. The allowlist prevents accidents in the UI |
 | Validator queries leak into Top queries | Low validator volume, and tap-only mode where those pages are evidence (§5.8) |
