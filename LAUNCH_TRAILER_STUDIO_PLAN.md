@@ -129,7 +129,7 @@ Any reference can be a URL or a local file (§7.1). You can describe a concept i
 
 The agent:
 
-1. Creates `projects/kibana-guide/seed.yaml` (§9.1).
+1. Creates `~/projects/trailers/projects/kibana-guide/seed.yaml` (§9.1).
 2. Reads the project: its README, screenshots, demo modes, public URLs, and how it runs.
 3. Writes `facts.md`:
    - what the project is and who it's for, in one line
@@ -240,7 +240,7 @@ It throws away and redoes any broken render. **Only you judge motion feel, tone,
 
 ### 5.1 Orchestration: an agent with skills, plus a thin CLI
 
-The repository is `~/projects/trailer-studio`. Its `AGENTS.md`/`CLAUDE.md` gives the rules in §5.12. Its `.claude/skills/` holds five skills:
+The repository is `~/projects/trailers`, the studio root. Each trailer project gets its own directory in its `projects/` folder, named for its slug, and the repository ignores that folder (§9). Its `AGENTS.md`/`CLAUDE.md` gives the rules in §5.12. Its `.claude/skills/` holds five skills:
 
 | Skill | Purpose |
 | --- | --- |
@@ -253,7 +253,7 @@ The repository is `~/projects/trailer-studio`. Its `AGENTS.md`/`CLAUDE.md` gives
 The `studio` CLI does only mechanical work, the same way every time:
 
 ```sh
-studio seed ~/projects/kibana-guide                          # creates projects/kibana-guide/
+studio seed ~/projects/kibana-guide                          # creates ~/projects/trailers/projects/kibana-guide/
 studio ref add kibana-guide https://youtu.be/uXejJcLyM28 --role riff --span 0:00-0:20 --weight 0.6
 studio ref analyze kibana-guide                              # §7
 studio data export kibana-guide elasticsearch --query data/loglines.query.json --out data/loglines.json   # §8.2.5
@@ -485,6 +485,7 @@ All optional lanes are off by default. Each one has a Phase 0 benchmark gate.
 10. **Self-check before the board** (§4.6). No broken candidate reaches you.
 11. **Never upload, publish, or share.** Packaging stops at files (§11).
 12. **Watch the disk.** Check free space before final renders and use `studio clean` (§15).
+13. **Trailers live in `~/projects/trailers/`** (§9). The studio is its root. Each trailer project is `~/projects/trailers/projects/<slug>/`, and everything needed to make that trailer goes there. The trailed project's source stays in its own directory, and nothing is written into it.
 
 ## 6. Options Considered
 
@@ -716,7 +717,7 @@ The agent turns prose into a spec in five steps:
 
 You answer in prose ("swap the service and status steps", "the end should be one line, not a handful"). The agent edits the spec and re-renders only the stills that changed.
 
-**The spec is the agent's working file.** It lives at `projects/<slug>/concepts/<name>.yaml` and is the renderer's input for both the preview and the final. It is committed, so any render can be reproduced. You can read it, but you never need to. Here is what the agent wrote from the paragraph above, shortened:
+**The spec is the agent's working file.** It lives at `~/projects/trailers/projects/<slug>/concepts/<name>.yaml` and is the renderer's input for both the preview and the final. It is kept with the trailer project, so any render can be reproduced. You can read it, but you never need to. Here is what the agent wrote from the paragraph above, shortened:
 
 ```yaml
 name: log-line-filter
@@ -925,7 +926,7 @@ The caption values are placeholders. The real ones come from the chosen run's an
 The marks are real log lines from a kibana-guide run, exported by the `elasticsearch` adapter, so the survivors are the same rows the recording ends on.
 
 1. **Choose a scenario whose answer narrows on all four fields.** One of the Discover log hunts, such as "Server errors after a release", is likely. The agent checks the packs' expected evidence in Phase 0.
-2. **Run it with a fixed `scenario_key` and export its documents.** The export contains the run's `@timestamp`, `service.name`, `http.response.status_code`, `url.path`, and `trace.id`, written to `projects/kibana-guide/data/loglines.json`. It reads from the running stack and writes nothing to the project.
+2. **Run it with a fixed `scenario_key` and export its documents.** The export contains the run's `@timestamp`, `service.name`, `http.response.status_code`, `url.path`, and `trace.id`, written to `~/projects/trailers/projects/kibana-guide/data/loglines.json`. It reads from the running stack and writes nothing to the project.
 3. **Sample 2,000–4,000 lines for the flood.** The sample keeps every line in the final subset and every line in the incident window.
 4. **Pad if needed.** The real distribution may not read well: the spike might be too subtle, or too many lines might survive. The agent may then add background lines drawn from the run's own value sets, and records that in `recipe.md`. The survivors always stay real.
 
@@ -1134,8 +1135,17 @@ The twin lane is built the first time a treatment calls for one (Phase 4).
 
 ## 9. Workspace Layout and File Contracts
 
+Everything made for a trailer lives under `~/projects/trailers/`:
+
+- **The studio** is the root of that directory: the toolbox, the `studio` CLI, the skills, and the rules. It is one repository and serves every trailer.
+- **Each trailer project** gets one directory in the root's `projects/` folder, named for its slug, such as `~/projects/trailers/projects/kibana-guide/`. Everything needed to make that trailer goes there: the seed, facts, concepts, data exports, capture scripts, recordings, rounds, and the final. The studio's repository ignores `projects/`, so trailer projects are never committed with the studio.
+- **The trailed project's source** stays in its own directory, such as `~/projects/kibana-guide`. Adapters and capture scripts read it and use its running services through their public APIs. Nothing is written there.
+- **Nothing else.** Scratch files may sit in a temporary directory while a step runs. Anything a trailer keeps goes in its directory.
+
+Run `studio` and start agent sessions from the studio root.
+
 ```text
-trailer-studio/
+~/projects/trailers/            # the studio root and repository
   AGENTS.md  CLAUDE.md          # rules (§5.12), lane index
   .claude/skills/               # trailer-seed, trailer-round, trailer-final, trailer-publish, trailer-lane-*
   toolbox/
@@ -1154,23 +1164,25 @@ trailer-studio/
     feel/                       # Stage, physics helpers, Rapier bakes, event track, Polish, effects mixer (§8.4)
     twin/                       # digital-twin snapshots and rebuilds, built on first use (§8.4.7)
     remote/                     # Dockerfile + sync scripts for the render box (§12)
-  projects/<slug>/
-    seed.yaml  facts.md  concepts.md  journal.md  credits.json  locked.yaml
-    concepts/<name>.prose.md    # your description, verbatim (§8.2.3)
-    concepts/<name>.yaml        # the spec the agent writes from it; the renderer's input
-    concepts/<name>.md          # the concept card you review: plain language, assumptions, stills
+  projects/                     # trailer projects; the studio's .gitignore excludes this folder
+    <slug>/                     # one trailer project, e.g. projects/kibana-guide/
+      seed.yaml  facts.md  concepts.md  journal.md  credits.json  locked.yaml
+      concepts/<name>.prose.md  # your description, verbatim (§8.2.3)
+      concepts/<name>.yaml      # the spec the agent writes from it; the renderer's input
+      concepts/<name>.md        # the concept card you review: plain language, assumptions, stills
                                 # round 0 pitches live in rounds/00/
-    refs/<id>/                  # clip, analysis.json, card.png (all .gitignore'd media)
-    captures/                   # raw footage (.gitignore'd) and its action logs, *.events.json (§5.2)
-    data/                       # adapter exports and schemas, e.g. loglines.json + loglines.schema.yaml (§8.2.5)
-    rounds/NN/
-      brief.md  feedback.json
-      V*/  treatment.md  recipe.md  src/  stills/  events.json  sfx.wav  preview.mp4  contact.jpg
-      M*/  song.music.js  recipe.md  sketch.wav  waveform.png  similarity.json
-    final/                      # edit.md, shots/, stems/, master.wav, trailer.mp4, thumbnail.png, youtube.json
+      capture/                  # studio-owned capture scripts for this trailer (lab.ts: the project's running lab)
+      refs/<id>/                # clip, analysis.json, card.png
+      captures/                 # raw footage and its action logs, *.events.json (§5.2)
+      data/                     # adapter exports and schemas, e.g. loglines.json + loglines.schema.yaml (§8.2.5)
+      rounds/NN/
+        brief.md  feedback.json
+        V*/  treatment.md  recipe.md  src/  stills/  events.json  sfx.wav  preview.mp4  contact.jpg
+        M*/  song.music.js  recipe.md  sketch.wav  waveform.png  similarity.json
+      final/                    # edit.md, shots/, stems/, master.wav, trailer.mp4, thumbnail.png, youtube.json
 ```
 
-Sources, briefs, feedback, and journals are committed. Media is not.
+The studio's own files are committed. Trailer projects, sources and media alike, are kept out of its repository.
 
 ### 9.1 `seed.yaml`
 
@@ -1501,7 +1513,7 @@ Build:
 | D4 | Reference input | **Decided:** URLs (through yt-dlp) or local files, for audio and video alike |
 | D5 | Upload resolution | **Decided:** 2560×1440 at 60 fps, with the master rendered at 1440p (§10.4) |
 | D6 | Upload path | **Decided:** manual YouTube Studio upload. API automation only after an audit. |
-| D7 | Where trailer workspaces live | **Decided:** in `trailer-studio/projects/<slug>/`, leaving the trailed project untouched (rather than a `.trailer-work/` inside each project, as doom-perf had) |
+| D7 | Where trailer workspaces live | **Decided:** in `~/projects/trailers/projects/<slug>/`, one directory per trailer project under the studio root, `~/projects/trailers/`, whose repository ignores `projects/`. The trailed project's source stays untouched in its own directory (rather than a `.trailer-work/` inside each project, as doom-perf had). Revised 2026-12-12 from `~/projects/trailer-studio/projects/<slug>/`. |
 | D8 | The style-frame checkpoint | **Decided:** on by default |
 | D9 | Candidates per round | **Decided:** 4 video and 4 music, with one wildcard each in `refine` mode |
 | D10 | Parallel authoring | **Decided:** one subagent per candidate when you allow it; renders still queue |
